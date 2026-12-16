@@ -41,10 +41,23 @@ Craft skills for any of the games, web or Unity. Not tied to one library.
 | [game-idea-research](skills/game-idea-research/SKILL.md) | publisher-watching routine (@huawei6868) | where to see what big publishers are testing, 15-minute routine, idea log, signal rule |
 | [game-launch-playbook](skills/game-launch-playbook/SKILL.md) | ex-Tencent publisher's notes (@tracyyun66) | polish, tech then retention then money tests, analytics before testing, first players and the next batch |
 
+## From awesome-gamedev-agent-skills (Unity, systems, card games, publishing)
+
+24 skills copied unchanged from [gamedev-skills/awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) (Apache-2.0, by Abhishek Barali and contributors), snapshot `70affc7` of 16 Dec 2026. Licence and notice: [third_party/awesome-gamedev-agent-skills](third_party/awesome-gamedev-agent-skills/). Only the ones that fit these games were taken; the full set (82 skills, also Godot, Unreal, Roblox, Phaser and more) installs with `npx skills add gamedev-skills/awesome-gamedev-agent-skills -y`. Some skills name others that were not copied; those live in the full set.
+
+| Area | Skills | Use for |
+|---|---|---|
+| Unity (Tapau Run, Unity 6 LTS) | [unity-csharp-scripting](skills/unity-csharp-scripting/SKILL.md), [unity-input-system](skills/unity-input-system/SKILL.md), [unity-physics](skills/unity-physics/SKILL.md), [unity-navmesh](skills/unity-navmesh/SKILL.md), [unity-scriptableobjects](skills/unity-scriptableobjects/SKILL.md), [unity-animation](skills/unity-animation/SKILL.md), [unity-build-pipeline](skills/unity-build-pipeline/SKILL.md), [unity-build-size](skills/unity-build-size/SKILL.md) | scooter and traffic physics, NPC walking, input, data assets, animation, builds and their size |
+| Card and party games (Snorefire, Kitten Boom, Last Chamber) | [card-game](skills/card-game/SKILL.md), [ai-behavior-trees-utility-ai](skills/ai-behavior-trees-utility-ai/SKILL.md), [game-ai](skills/game-ai/SKILL.md), [procedural-gen](skills/procedural-gen/SKILL.md) | cards as data with one effect interpreter, seeded shuffles, bots that pick moves by score |
+| Any game | [game-feel](skills/game-feel/SKILL.md), [audio-design](skills/audio-design/SKILL.md), [game-ui-ux](skills/game-ui-ux/SKILL.md), [save-systems](skills/save-systems/SKILL.md), [performance-optimization](skills/performance-optimization/SKILL.md), [create-game-assets](skills/create-game-assets/SKILL.md) | juice, mixing and loudness, HUD and menus, safe saves, frame budget, consistent assets with licence records |
+| Workflow and shipping | [game-loop](skills/game-loop/SKILL.md), [prototype-fast](skills/prototype-fast/SKILL.md), [game-docs](skills/game-docs/SKILL.md), [web-game-playtest](skills/web-game-playtest/SKILL.md), [itch-publish](skills/itch-publish/SKILL.md), [steam-publish](skills/steam-publish/SKILL.md) | idea to playable build, quick tests, a design doc kept in sync, browser playtests, itch.io and Steam uploads |
+
+Where these overlap with the skills above: use `game-audio` for small-game music rules and `audio-design` for buses, loudness and ducking; `game-playtesting` for the agent playtest loop and Unity, `web-game-playtest` for its ready-made browser script; `web-2d-game-motion` for card and dice animation, `game-feel` for engine-neutral juice. Bundled Python and Node scripts run locally; read one before running it.
+
 ## Use in a game repo
 
 - **Claude Code:** copy `skills/*` into the game repo's `.claude/skills/`.
 - **Codex:** point `AGENTS.md` at these files or paste the master skill's rules into it.
 - **Unity projects** (e.g. Tapau Run): use `blender-for-games` (FBX section) and the asset-budget rules; the web libraries don't apply.
 
-Sources and versions: [docs/sources.md](docs/sources.md) (3D), [docs/sources-2d-motion.md](docs/sources-2d-motion.md) (2D motion) and [docs/sources-game-craft.md](docs/sources-game-craft.md) (audio, art style, ideas, launch).
+Sources and versions: [docs/sources.md](docs/sources.md) (3D), [docs/sources-2d-motion.md](docs/sources-2d-motion.md) (2D motion) [docs/sources-game-craft.md](docs/sources-game-craft.md) (audio, art style, ideas, launch) and [docs/sources-awesome-gamedev.md](docs/sources-awesome-gamedev.md) (copied skills).
