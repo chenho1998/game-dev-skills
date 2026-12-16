@@ -14,6 +14,7 @@ Start with **`skills/web-3d-game-stack/SKILL.md`**. It routes to the rest.
 | [gltf-transform](skills/gltf-transform/SKILL.md) | donmccurdy/glTF-Transform | one-command optimise, game cautions, texture/geometry compression, batch script |
 | [blender-for-games](skills/blender-for-games/SKILL.md) | blender/blender + ahujasid/blender-mcp | game-ready checklist, glTF and FBX export rules, AI-driven Blender setup and safety |
 | [ai-agent-game-workflow](skills/ai-agent-game-workflow/SKILL.md) | openai/codex | repo setup and task loop so a coding agent builds a game reliably |
+| [game-playtesting](skills/game-playtesting/SKILL.md) | microsoft/playwright + lymvista/DeskDive | agent playtest loop for web and Unity builds, bug report format, DeskDive safety notes |
 
 ## Use in a game repo
 
