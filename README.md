@@ -30,10 +30,21 @@ For card, dice and party games in the browser (Snorefire, Last Chamber) and for 
 | [gifenc-share-gifs](skills/gifenc-share-gifs/SKILL.md) | mattdesl/gifenc | "share this round" GIFs from the browser, size and palette tips |
 | [remotion-trailers](skills/remotion-trailers/SKILL.md) | remotion-dev/remotion + skills | trailers and store clips from React code, render commands, trailer recipe, licence note |
 
+## Sound, art style, ideas and launch
+
+Craft skills for any of the games, web or Unity. Not tied to one library.
+
+| Skill | Source | What you get |
+|---|---|---|
+| [game-audio](skills/game-audio/SKILL.md) | Don't Starve music teardown (@benshandebiao) | sound brief, layered music that fades in on action, instrument "voices", stings, vintage filter, theme versions, Web Audio and Unity code, mobile rules |
+| [game-art-style](skills/game-art-style/SKILL.md) | 10 art styles post (@luxiya0102) | 10 styles and what they suit, compare 3–5 styles on one screen, scoring and style sheet rules |
+| [game-idea-research](skills/game-idea-research/SKILL.md) | publisher-watching routine (@huawei6868) | where to see what big publishers are testing, 15-minute routine, idea log, signal rule |
+| [game-launch-playbook](skills/game-launch-playbook/SKILL.md) | ex-Tencent publisher's notes (@tracyyun66) | polish, tech then retention then money tests, analytics before testing, first players and the next batch |
+
 ## Use in a game repo
 
 - **Claude Code:** copy `skills/*` into the game repo's `.claude/skills/`.
 - **Codex:** point `AGENTS.md` at these files or paste the master skill's rules into it.
 - **Unity projects** (e.g. Tapau Run): use `blender-for-games` (FBX section) and the asset-budget rules; the web libraries don't apply.
 
-Sources and versions: [docs/sources.md](docs/sources.md) (3D) and [docs/sources-2d-motion.md](docs/sources-2d-motion.md) (2D motion).
+Sources and versions: [docs/sources.md](docs/sources.md) (3D), [docs/sources-2d-motion.md](docs/sources-2d-motion.md) (2D motion) and [docs/sources-game-craft.md](docs/sources-game-craft.md) (audio, art style, ideas, launch).
