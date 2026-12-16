@@ -16,10 +16,24 @@ Start with **`skills/web-3d-game-stack/SKILL.md`**. It routes to the rest.
 | [ai-agent-game-workflow](skills/ai-agent-game-workflow/SKILL.md) | openai/codex | repo setup and task loop so a coding agent builds a game reliably |
 | [game-playtesting](skills/game-playtesting/SKILL.md) | microsoft/playwright + lymvista/DeskDive | agent playtest loop for web and Unity builds, bug report format, DeskDive safety notes |
 
+## 2D games, game feel and promo media
+
+For card, dice and party games in the browser (Snorefire, Last Chamber) and for trailers and share GIFs of any game, start with **`skills/web-2d-game-motion/SKILL.md`**.
+
+| Skill | Source tool | What you get |
+|---|---|---|
+| [web-2d-game-motion](skills/web-2d-game-motion/SKILL.md) | all below | which tool for which job, versions, game feel recipes (flip, deal, dice, revolver, shake, score) |
+| [motion-react](skills/motion-react/SKILL.md) | motiondivision/motion | layout moves between hand and table, enter/exit, springs, drag, `useAnimate` sequences |
+| [animejs](skills/animejs/SKILL.md) | juliangarnier/anime | timelines, staggers, springs, draggable cards, SVG paths, tweening canvas objects |
+| [konva-canvas](skills/konva-canvas/SKILL.md) | konvajs/konva | canvas card table, drag and drop with snapping, tweens, layer performance |
+| [lottie-web](skills/lottie-web/SKILL.md) | airbnb/lottie-web | playing designer animations, segments per state, light builds, asset rules |
+| [gifenc-share-gifs](skills/gifenc-share-gifs/SKILL.md) | mattdesl/gifenc | "share this round" GIFs from the browser, size and palette tips |
+| [remotion-trailers](skills/remotion-trailers/SKILL.md) | remotion-dev/remotion + skills | trailers and store clips from React code, render commands, trailer recipe, licence note |
+
 ## Use in a game repo
 
 - **Claude Code:** copy `skills/*` into the game repo's `.claude/skills/`.
 - **Codex:** point `AGENTS.md` at these files or paste the master skill's rules into it.
 - **Unity projects** (e.g. Tapau Run): use `blender-for-games` (FBX section) and the asset-budget rules; the web libraries don't apply.
 
-Sources and versions: [docs/sources.md](docs/sources.md).
+Sources and versions: [docs/sources.md](docs/sources.md) (3D) and [docs/sources-2d-motion.md](docs/sources-2d-motion.md) (2D motion).
