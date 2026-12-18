@@ -15,6 +15,7 @@ Start with **`skills/web-3d-game-stack/SKILL.md`**. It routes to the rest.
 | [blender-for-games](skills/blender-for-games/SKILL.md) | blender/blender + ahujasid/blender-mcp | game-ready checklist, glTF and FBX export rules, AI-driven Blender setup and safety |
 | [ai-agent-game-workflow](skills/ai-agent-game-workflow/SKILL.md) | openai/codex | repo setup and task loop so a coding agent builds a game reliably |
 | [game-playtesting](skills/game-playtesting/SKILL.md) | microsoft/playwright + lymvista/DeskDive | agent playtest loop for web and Unity builds, bug report format, DeskDive safety notes |
+| [character-rigging-retargeting](skills/character-rigging-retargeting/SKILL.md) | UniRig, SkinTokens, RigNet + Godot retargeting docs | skin weight rules, which AI auto-rigger to use, retargeting fixes (twisted arms, foot sliding) for Godot, Unity and web, `rig_check.py` Blender QA script with report |
 
 ## 2D games, game feel and promo media
 
@@ -60,4 +61,4 @@ Where these overlap with the skills above: use `game-audio` for small-game music
 - **Codex:** point `AGENTS.md` at these files or paste the master skill's rules into it.
 - **Unity projects** (e.g. Tapau Run): use `blender-for-games` (FBX section) and the asset-budget rules; the web libraries don't apply.
 
-Sources and versions: [docs/sources.md](docs/sources.md) (3D), [docs/sources-2d-motion.md](docs/sources-2d-motion.md) (2D motion) [docs/sources-game-craft.md](docs/sources-game-craft.md) (audio, art style, ideas, launch) and [docs/sources-awesome-gamedev.md](docs/sources-awesome-gamedev.md) (copied skills).
+Sources and versions: [docs/sources.md](docs/sources.md) (3D), [docs/sources-2d-motion.md](docs/sources-2d-motion.md) (2D motion) [docs/sources-game-craft.md](docs/sources-game-craft.md) (audio, art style, ideas, launch), [docs/sources-rigging.md](docs/sources-rigging.md) (rigging) and [docs/sources-awesome-gamedev.md](docs/sources-awesome-gamedev.md) (copied skills).

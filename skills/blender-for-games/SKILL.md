@@ -35,6 +35,8 @@ description: Make game-ready models in Blender, export clean glTF (web) or FBX (
 
 Apply transforms first; set *Apply Scalings* to "FBX All", Forward −Z, Up Y, tick *Apply Transform*; export only selected objects; include armature + baked animation for characters. Check the result in Unity is scale 1 and rotation 0.
 
+**Rigged characters:** before exporting either format, run the rig check in `character-rigging-retargeting` (`rig_check.py`): weights normalised, max 4 per vertex, no unweighted vertices, bends tested, GLB re-import confirms the skin.
+
 ## Blender MCP (AI drives Blender)
 
 Project: `ahujasid/blender-mcp` (package now `mcp-for-blender`). An addon runs a socket server inside Blender (default port 9876); an MCP server connects any AI client (Claude Desktop/Code, Codex, Cursor, VS Code…) to it.
