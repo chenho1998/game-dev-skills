@@ -42,6 +42,16 @@ Craft skills for any of the games, web or Unity. Not tied to one library.
 | [game-idea-research](skills/game-idea-research/SKILL.md) | publisher-watching routine (@huawei6868) | where to see what big publishers are testing, 15-minute routine, idea log, signal rule |
 | [game-launch-playbook](skills/game-launch-playbook/SKILL.md) | ex-Tencent publisher's notes (@tracyyun66) | polish, tech then retention then money tests, analytics before testing, first players and the next batch |
 
+## Engineering rigor (from pstack)
+
+How to change a game codebase carefully, adapted for games from Lauren Tan's (poteto) [pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT, licence in [third_party/pstack](third_party/pstack/)). Start with **`skills/game-engineering-rigor/SKILL.md`** for any non-trivial change.
+
+| Skill | From pstack | What you get |
+|---|---|---|
+| [game-engineering-rigor](skills/game-engineering-rigor/SKILL.md) | poteto-mode playbooks, principles, blast-radius, tdd, correct | playbooks for bug, feature, prototype, refactor; data shape first; root-cause fixes; prove on the real build; blast-radius check before merge |
+| [game-perf-measurement](skills/game-perf-measurement/SKILL.md) | benchmark-checklist, perf and hillclimb playbooks | 7 questions before trusting a number, fix order, one-change-at-a-time loop with `decision.tsv` |
+| [game-verification-harness](skills/game-verification-harness/SKILL.md) | create-verification-skill | generate a `verify-<game>` skill per repo: launch, doctor, drive, evidence, cleanup, feature map |
+
 ## From awesome-gamedev-agent-skills (Unity, systems, card games, publishing)
 
 24 skills copied unchanged from [gamedev-skills/awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) (Apache-2.0, by Abhishek Barali and contributors), snapshot `70affc7` of 16 Dec 2026. Licence and notice: [third_party/awesome-gamedev-agent-skills](third_party/awesome-gamedev-agent-skills/). Only the ones that fit these games were taken; the full set (82 skills, also Godot, Unreal, Roblox, Phaser and more) installs with `npx skills add gamedev-skills/awesome-gamedev-agent-skills -y`. Some skills name others that were not copied; those live in the full set.
@@ -61,4 +71,4 @@ Where these overlap with the skills above: use `game-audio` for small-game music
 - **Codex:** point `AGENTS.md` at these files or paste the master skill's rules into it.
 - **Unity projects** (e.g. Tapau Run): use `blender-for-games` (FBX section) and the asset-budget rules; the web libraries don't apply.
 
-Sources and versions: [docs/sources.md](docs/sources.md) (3D), [docs/sources-2d-motion.md](docs/sources-2d-motion.md) (2D motion) [docs/sources-game-craft.md](docs/sources-game-craft.md) (audio, art style, ideas, launch), [docs/sources-rigging.md](docs/sources-rigging.md) (rigging) and [docs/sources-awesome-gamedev.md](docs/sources-awesome-gamedev.md) (copied skills).
+Sources and versions: [docs/sources.md](docs/sources.md) (3D), [docs/sources-2d-motion.md](docs/sources-2d-motion.md) (2D motion) [docs/sources-game-craft.md](docs/sources-game-craft.md) (audio, art style, ideas, launch), [docs/sources-rigging.md](docs/sources-rigging.md) (rigging), [docs/sources-pstack.md](docs/sources-pstack.md) (engineering rigor) and [docs/sources-awesome-gamedev.md](docs/sources-awesome-gamedev.md) (copied skills).
