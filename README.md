@@ -54,7 +54,7 @@ How to change a game codebase carefully, adapted for games from Lauren Tan's (po
 
 ## From awesome-gamedev-agent-skills (Unity, systems, card games, publishing)
 
-24 skills copied unchanged from [gamedev-skills/awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) (Apache-2.0, by Abhishek Barali and contributors), snapshot `70affc7` of 16 Dec 2026. Licence and notice: [third_party/awesome-gamedev-agent-skills](third_party/awesome-gamedev-agent-skills/). Only the ones that fit these games were taken; the full set (82 skills, also Godot, Unreal, Roblox, Phaser and more) installs with `npx skills add gamedev-skills/awesome-gamedev-agent-skills -y`. Some skills name others that were not copied; those live in the full set.
+24 skills copied unchanged from [gamedev-skills/awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) (Apache-2.0, by Abhishek Barali and contributors), snapshot `70affc7` of 16 Dec 2026 (game-loop refreshed to `2edd54a`, release 3.1.0, on 22 Dec 2026). Licence and notice: [third_party/awesome-gamedev-agent-skills](third_party/awesome-gamedev-agent-skills/). Only the ones that fit these games were taken; the full set (82 skills, also Godot, Unreal, Roblox, Phaser and more) installs with `npx skills add gamedev-skills/awesome-gamedev-agent-skills -y`. Some skills name others that were not copied; those live in the full set.
 
 | Area | Skills | Use for |
 |---|---|---|

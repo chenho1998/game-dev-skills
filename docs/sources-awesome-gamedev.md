@@ -11,3 +11,7 @@ The upstream LICENSE and NOTICE are in third_party/awesome-gamedev-agent-skills/
 - Godot (16), Unreal (6), Roblox (8), Bevy, Defold, LÖVE, pygame, Ebitengine: engines not used in these projects.
 - Phaser, PixiJS and three.js skills: the web games here are React and DOM, and the 3D stack already has its own skills (React Three Fiber).
 - Genre skills for FPS, platformer, puzzle, roguelike, RPG, survival, tower defense and visual novel; camera, dialogue, input, level design, physics tuning, shader and visuals skills; game-jam; unity-tilemap-2d; the router (it routes to all 82 skills). All are in the full set if needed later.
+
+## Update 22 Dec 2026
+
+Checked upstream at `2edd54a` (release 3.1.0, 21 Dec 2026). Of the copied skills only `game-loop` changed: it now resumes a run from its journal in a new chat (`scripts/game_loop.py status` reads `.game-loop/journal`) and ends a hand-over with a resume line. Copied again unchanged. The other change upstream was to `godot-multiplayer`, which was not copied. No new skills were added upstream.
