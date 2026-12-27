@@ -39,6 +39,8 @@ Apply transforms first; set *Apply Scalings* to "FBX All", Forward −Z, Up Y, t
 
 ## Blender MCP (AI drives Blender)
 
+There is also an **official** Blender Lab connector (Claude Desktop → Connectors → Blender, add-on from blender.org/lab/mcp-server). It uses the same port 9876 as the community add-on below, so run one, never both. For the full AI modeling workflow (parts.json, staged builds, gap check, headless bpy) see `blender-ai-modeling`.
+
 Project: `ahujasid/blender-mcp` (package now `mcp-for-blender`). An addon runs a socket server inside Blender (default port 9876); an MCP server connects any AI client (Claude Desktop/Code, Codex, Cursor, VS Code…) to it.
 
 Setup:

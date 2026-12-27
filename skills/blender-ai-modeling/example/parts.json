@@ -1,0 +1,11 @@
+{
+  "body":    {"shape": "box",      "size": [44, 13, 24],   "at": [0, 0, 14],       "on": "foot_l", "color": "orange", "bevel": 1.2},
+  "foot_l":  {"shape": "box",      "size": [4, 10, 2],     "at": [-16, 0, 1],      "on": null,     "color": "rubber"},
+  "foot_r":  {"shape": "box",      "size": [4, 10, 2],     "at": [16, 0, 1],       "on": null,     "color": "rubber"},
+  "face":    {"shape": "box",      "size": [41, 1, 21],    "at": [0, -7, 14],      "on": "body",   "color": "black"},
+  "spk_l":   {"shape": "cylinder", "size": [11, 11, 1.5],  "at": [-12, -8.25, 13], "on": "face",   "color": "chrome", "rot": [90, 0, 0]},
+  "spk_r":   {"shape": "cylinder", "size": [11, 11, 1.5],  "at": [12, -8.25, 13],  "on": "face",   "color": "chrome", "rot": [90, 0, 0]},
+  "post_l":  {"shape": "box",      "size": [2, 3, 7],      "at": [-19, 1, 29.5],   "on": "body",   "color": "black"},
+  "post_r":  {"shape": "box",      "size": [2, 3, 7],      "at": [19, 1, 29.5],    "on": "body",   "color": "black"},
+  "handle":  {"shape": "box",      "size": [40, 3, 2.4],   "at": [0, 1, 34.2],     "on": "post_l", "color": "chrome"}
+}
