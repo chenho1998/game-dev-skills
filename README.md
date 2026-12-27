@@ -43,6 +43,22 @@ Craft skills for any of the games, web or Unity. Not tied to one library.
 | [game-idea-research](skills/game-idea-research/SKILL.md) | publisher-watching routine (@huawei6868) | where to see what big publishers are testing, 15-minute routine, idea log, signal rule |
 | [game-launch-playbook](skills/game-launch-playbook/SKILL.md) | ex-Tencent publisher's notes (@tracyyun66) | polish, tech then retention then money tests, analytics before testing, first players and the next batch |
 
+## 3D game studio list and agent studio (from @m4lkxx)
+
+From a list of 20 open-source repos for building 3D games with Claude and the author's "3D Motion Studio" article. Seven skills are new; the repos this repo already covered were re-checked instead of duplicated (see [docs/sources-3d-studio.md](docs/sources-3d-studio.md)).
+
+| Skill | Source | What you get |
+|---|---|---|
+| [drei-game-helpers](skills/drei-game-helpers/SKILL.md) | pmndrs/drei | keyboard input read in the loop, follow camera, `useGLTF`/`useAnimations`, loading screen, shader warm-up, instancing, LOD, baked shadows, adaptive quality, labels |
+| [three-quarks-vfx](skills/three-quarks-vfx/SKILL.md) | Alchemist0823/three.quarks | particle bursts, trails and editor-made effects, pooling, budgets, bloom pairing, R3F and WebGPU (snippet type-checked and run) |
+| [tonejs-game-music](skills/tonejs-game-music/SKILL.md) | Tonejs/Tone.js | starting audio, instant hit sounds vs scheduled music, adaptive layers, stingers on the next bar, code-made engine sound, offline render for trailers |
+| [unity-mcp](skills/unity-mcp/SKILL.md) | CoplayDev/unity-mcp | Claude drives the Unity Editor for Tapau Run: setup, tool groups, safe C# edits, tests, profiling, safety |
+| [ai-3d-asset-generation](skills/ai-3d-asset-generation/SKILL.md) | Tencent-Hunyuan/Hunyuan3D-2 | image/text to 3D, which model for which GPU, licence traps (not valid in EU/UK/South Korea), cleanup checklist before an AI mesh enters a game |
+| [game-engine-choice](skills/game-engine-choice/SKILL.md) | three.js, PlayCanvas, Babylon.js, Godot + Godot MCP, Bevy | which engine for which game, what an agent can drive in each, traps |
+| [agent-3d-studio](skills/agent-3d-studio/SKILL.md) | @m4lkxx "3D Motion Studio" article | lean CLAUDE.md, engine per job, one clock (seek contract, replays, timing.json), agent roster with file ownership, blind A/B reviewer, long-run walls, debrief, tool gotchas, tested `frame_checks.py` |
+
+Also updated: `web-3d-game-stack` (pin `three@0.187`: 0.188 is now latest and breaks `postprocessing`; new routing rows), `blender-for-games` (Blender 5.x scripting changes), `react-three-fiber`, `game-audio` and `remotion-trailers` (links to the new skills).
+
 ## Engineering rigor (from pstack)
 
 How to change a game codebase carefully, adapted for games from Lauren Tan's (poteto) [pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT, licence in [third_party/pstack](third_party/pstack/)). Start with **`skills/game-engineering-rigor/SKILL.md`** for any non-trivial change.
@@ -70,6 +86,6 @@ Where these overlap with the skills above: use `game-audio` for small-game music
 
 - **Claude Code:** copy `skills/*` into the game repo's `.claude/skills/`.
 - **Codex:** point `AGENTS.md` at these files or paste the master skill's rules into it.
-- **Unity projects** (e.g. Tapau Run): use `blender-for-games` (FBX section) and the asset-budget rules; the web libraries don't apply.
+- **Unity projects** (e.g. Tapau Run): use `blender-for-games` (FBX section), the asset-budget rules and `unity-mcp` (agent drives the editor); the web libraries don't apply.
 
-Sources and versions: [docs/sources.md](docs/sources.md) (3D), [docs/sources-2d-motion.md](docs/sources-2d-motion.md) (2D motion) [docs/sources-game-craft.md](docs/sources-game-craft.md) (audio, art style, ideas, launch), [docs/sources-rigging.md](docs/sources-rigging.md) (rigging), [docs/sources-pstack.md](docs/sources-pstack.md) (engineering rigor), [docs/sources-blender-ai.md](docs/sources-blender-ai.md) (AI modeling) and [docs/sources-awesome-gamedev.md](docs/sources-awesome-gamedev.md) (copied skills).
+Sources and versions: [docs/sources.md](docs/sources.md) (3D), [docs/sources-2d-motion.md](docs/sources-2d-motion.md) (2D motion) [docs/sources-game-craft.md](docs/sources-game-craft.md) (audio, art style, ideas, launch), [docs/sources-rigging.md](docs/sources-rigging.md) (rigging), [docs/sources-pstack.md](docs/sources-pstack.md) (engineering rigor), [docs/sources-blender-ai.md](docs/sources-blender-ai.md) (AI modeling), [docs/sources-3d-studio.md](docs/sources-3d-studio.md) (3D studio list and article) and [docs/sources-awesome-gamedev.md](docs/sources-awesome-gamedev.md) (copied skills).

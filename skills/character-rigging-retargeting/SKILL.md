@@ -85,3 +85,5 @@ It checks: one root bone, humanoid bones found by name, left/right pairs, clean 
 Acceptance before a character goes into the game: no FAIL; any WARN either fixed or written down with why; elbows and knees look right at 90° by eye; the shared run and idle play on the new character with no twist or foot sliding.
 
 Related: `blender-for-games` (export settings), `gltf-transform` (keep `--join`/`--flatten` off for skinned meshes found by name), `unity-animation`.
+
+Generating the character mesh itself with AI (Hunyuan3D-2 and hosted tools) and cleaning it before rigging: `ai-3d-asset-generation`.

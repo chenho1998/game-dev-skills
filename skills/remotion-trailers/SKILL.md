@@ -73,3 +73,5 @@ Make one composition per format with shared scenes: 1920×1080 (Steam, YouTube),
 5. 30–60 s total for store pages; 15–20 s for social. Mix music below captured sound effects.
 
 Capture gameplay first (screen recording of the web build, or Unity Recorder for Tapau Run), trim clips, then compose.
+
+For deterministic shot capture from the game (replays, `?t=` seeking), one timing file for picture and sound, a fresh-eyes reviewer and `frame_checks.py` (loop seam, flicker, brand colour, contact sheet), see `agent-3d-studio`. FFmpeg in agent runs: always `-nostdin` and bt709 colour tags.

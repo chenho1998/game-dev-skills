@@ -46,6 +46,8 @@ useFrame((state, delta) => {
 - Fast state (player position, timers): zustand store, read with `useStore.getState()` inside `useFrame`. Do not subscribe components to values that change 60×/s.
 - Slow state (menu open, coins for the HUD): normal React state or zustand selectors.
 
+Helpers (input, cameras, loading screen, instancing, shadows, labels): `drei-game-helpers`.
+
 ## Hooks that matter
 
 - `useThree()` → `{ camera, scene, gl, size, invalidate, viewport }`.

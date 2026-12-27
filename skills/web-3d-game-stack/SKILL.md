@@ -13,21 +13,30 @@ Use when: a 3D game that runs in the browser (itch.io, own site, Steam via Elect
 |---|---|---|
 | Models, levels, animation | Blender (+ Blender MCP so an AI agent can drive it) | `blender-for-games` |
 | Shrink models before shipping | glTF Transform | `gltf-transform` |
-| Scene, game loop, input, UI | React Three Fiber (R3F) + drei | `react-three-fiber` |
+| Scene, game loop, input, UI | React Three Fiber (R3F) | `react-three-fiber` |
+| Keyboard input, cameras, loading screen, instancing, LOD, shadows, labels | drei | `drei-game-helpers` |
 | Jumps, collisions, triggers, character movement | Rapier via `@react-three/rapier` | `rapier-physics` |
 | Bloom, depth of field, colour grade, "sunset glow" | `postprocessing` via `@react-three/postprocessing` | `postprocessing` |
 | Fast raycasts on big static maps (ground snap, line of sight, picking) | three-mesh-bvh | `three-mesh-bvh` |
+| Explosions, sparks, fire, trails (particles) | three.quarks | `three-quarks-vfx` |
+| Music and sound written in code, adaptive music | Tone.js | `tonejs-game-music` |
+| AI-generated props and characters | Hunyuan3D-2 or hosted generators | `ai-3d-asset-generation` |
 | AI agent writes the code / drives Blender | Codex CLI, Claude Code, any MCP client | `ai-agent-game-workflow` |
+| Agent team, deterministic captures, trailer QA | Claude Code agents + `frame_checks.py` | `agent-3d-studio` |
+
+Not sure this stack is the right one? `game-engine-choice` compares it with PlayCanvas, Babylon.js, Godot, Bevy and Unity.
 
 ## Known-good versions (checked Dec 2026)
 
 ```bash
-npm i three @react-three/fiber@^9 @react-three/drei @react-three/rapier@^2 \
+npm i three@0.187 @react-three/fiber@^9 @react-three/drei@^10 @react-three/rapier@^2 \
       @react-three/postprocessing@^3 postprocessing three-mesh-bvh zustand
+npm i three.quarks quarks.r3f tone    # only if the game uses particles / code-made audio
 npm i -D @gltf-transform/cli
 ```
 - `@react-three/fiber` 9.x needs React 19 (peer: react >=19 <19.4).
-- `postprocessing` 6.39 needs three >=0.168 and <0.188. Pin `three` inside that range or bloom breaks on install.
+- `postprocessing` 6.39 needs three >=0.168 and <0.188, and three 0.188 is now `latest` on npm: **pin `three@0.187`** or a plain `npm i three` breaks bloom. three.quarks 0.18 needs three >=0.182, so the working window is 0.182–0.187 (checked 27 Dec 2026).
+- three r183+: `THREE.Timer` replaces the deprecated `Clock`; `PCFSoftShadowMap` was removed (falls back to `PCFShadowMap`); `WebGPURenderer` needs `await renderer.init()` before the first frame.
 - `@react-three/rapier` 2.x needs fiber ^9 and three >=0.159.
 
 ## Pipeline (one asset, end to end)

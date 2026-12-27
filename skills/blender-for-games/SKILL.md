@@ -66,3 +66,7 @@ Safety and reliability:
 - Check each downloaded model's licence before shipping (Poly Haven is CC0; Sketchfab varies).
 
 Workflow that works: AI blocks out the scene and places assets → you fix proportions, pivots, UVs, colliders → export → `gltf-transform` → game.
+
+## Blender 5.x scripting changes (old AI snippets break)
+
+Most model-written bpy code is from Blender 4.x. On 5.x: `Action.fcurves`, `.groups` and `.id_root` are removed (slotted actions: prefer `obj.keyframe_insert(...)`, or create F-curves on the action's channelbag for its slot and set `animation_data.action_slot`); the compositor tree is `scene.compositing_node_group` (was `scene.node_tree`); Principled BSDF inputs are `"Emission Color"` and `"Specular IOR Level"`. Run scripts as `blender -b --factory-startup -P script.py --python-exit-code 1` so a Python error fails the run instead of exiting 0. More render and capture gotchas: `agent-3d-studio`. AI-generated meshes and their cleanup: `ai-3d-asset-generation`.

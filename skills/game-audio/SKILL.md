@@ -133,3 +133,5 @@ Same rules with Unity parts: two `AudioSource`s on loop started with the same `P
 5. Mood: fail and danger, with or against, and why.
 6. Theme: 4–8 s melody plus title, win, loss and menu versions. Can you hum it after closing the game?
 7. Texture and size: sourced sounds filtered; files mono and compressed; music loaded late. Does music stutter on first load on a real phone?
+
+Building these rules in a browser game with Tone.js (instant hit sounds, beat-synced layers, stingers on the next bar, code-made engine sound, offline render for trailers): `tonejs-game-music`.
