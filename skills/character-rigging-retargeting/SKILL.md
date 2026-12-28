@@ -87,3 +87,5 @@ Acceptance before a character goes into the game: no FAIL; any WARN either fixed
 Related: `blender-for-games` (export settings), `gltf-transform` (keep `--join`/`--flatten` off for skinned meshes found by name), `unity-animation`.
 
 Generating the character mesh itself with AI (Hunyuan3D-2 and hosted tools) and cleaning it before rigging: `ai-3d-asset-generation`.
+
+Building a Rigify rig, baking and retargeting clips, and comparing the exported GLB/FBX motion frame by frame against the source: `blender-character-rigging`, `blender-animation` and `blender-export-pipelines` (`check_export --track-vertices`).

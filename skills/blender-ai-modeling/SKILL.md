@@ -105,3 +105,5 @@ The live connector runs any Python inside Blender with nothing guarding your fil
 Start small: a desk object with under 25 parts and one side you can measure. `example/` holds a 9-part boombox (tested: 0 gaps; raising the handle 2 cm prints `GAP handle -> post_l 20.0 mm`).
 
 Related: `blender-for-games` (game-ready checklist, export settings, community Blender MCP), `gltf-transform`, `character-rigging-retargeting`, `game-art-style`.
+
+After the build: `blender-asset-qa` (`qa_check`: z-fighting, floating parts, normals, UVs) and `blender-game-optimization` (`mesh_stats --budget web`, `make_lods`) check and shrink the result; `blender-export-pipelines` exports and re-imports it.
