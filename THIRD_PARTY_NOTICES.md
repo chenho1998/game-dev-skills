@@ -2,6 +2,8 @@
 
 This file lists where every skill in this repo comes from and under which terms. Checked 28 Dec 2026.
 
+The repo's own [LICENSE](LICENSE) (MIT, © 2026 Chen Ho) covers everything written for this repo, including all skills in section 2. It does not replace the licences of the folders in section 1: each keeps its upstream licence.
+
 ## 1. Copied unchanged (their licence applies, and travels with the folder)
 
 Each of these folders contains its upstream `LICENSE` (and `NOTICE` where the upstream has one), so the licence stays attached if you copy a single skill into another project. Do not remove those files.
@@ -13,7 +15,7 @@ Each of these folders contains its upstream `LICENSE` (and `NOTICE` where the up
 
 Repo-level copies: `third_party/awesome-gamedev-agent-skills/`, `third_party/blender-agent-skills/`.
 
-## 2. Written for this repo from public sources (our own words and code)
+## 2. Written for this repo from public sources (our own words and code, MIT © Chen Ho)
 
 These skills summarise documentation and posts in new wording, with original code and examples. No files were copied. Facts, API names and ideas are not owned by anyone; the credits below are given because it is right, and because some licences ask for it.
 

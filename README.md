@@ -108,4 +108,4 @@ Sources and versions: [docs/sources.md](docs/sources.md) (3D), [docs/sources-2d-
 
 ## Licences and credits
 
-Every skill's origin and licence is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Skills copied from other repos keep their own `LICENSE` (and `NOTICE`) file inside the folder; keep those files when you copy a skill into a game repo. The rest is written for this repo, crediting the posts and docs it learned from.
+The skills written for this repo are under the [MIT licence](LICENSE), © 2026 Chen Ho. Skills copied from other repos (the 24 awesome-gamedev skills, Apache-2.0, and the 16 EL4CTEO Blender skills, MIT) keep their own licence: each of those folders has its own `LICENSE` (and `NOTICE`), which applies to that folder instead. Keep those files when you copy a skill into a game repo. Every skill's origin and licence is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
