@@ -86,8 +86,30 @@ It checks: one root bone, humanoid bones found by name, left/right pairs, clean 
 
 Acceptance before a character goes into the game: no FAIL; any WARN either fixed or written down with why; elbows and knees look right at 90° by eye; the shared run and idle play on the new character with no twist or foot sliding.
 
-Related: `blender-for-games` (export settings), `gltf-transform` (keep `--join`/`--flatten` off for skinned meshes found by name), `unity-animation`.
+Related: `blender-for-games`, `blender-export-check` (export settings and a re-import check), `gltf-transform` (keep `--join`/`--flatten` off for skinned meshes found by name), `unity-animation`.
 
 Generating the character mesh itself with AI (Hunyuan3D-2 and hosted tools) and cleaning it before rigging: `ai-3d-asset-generation`.
 
-Building a Rigify rig, baking and retargeting clips, and comparing the exported GLB/FBX motion frame by frame against the source: `blender-character-rigging`, `blender-animation` and `blender-export-pipelines` (`check_export --track-vertices`).
+## Rigify to a game skeleton
+
+Rigify gives animators IK, FK switches and nice controls, but exports hundreds of bones (MCH, ORG, WGT, controls). Games only need the deform bones (`DEF-`).
+- Before export, keep only bones with Deform on. In the FBX/glTF exporter tick *Only Deform Bones*; for Unity also turn off *Add Leaf Bones*.
+- Rigify's DEF chain is not one clean tree (some DEF bones parent to ORG bones). If an engine complains about the hierarchy, bake the animation to a plain deform-only armature (Bake Action with *Visual Keying*, *Clear Constraints*), then export that armature.
+- Bake every clip (constraints and IK become plain keys); engines don't run Blender constraints.
+- Keep names stable once clips exist: renaming a bone breaks every clip that targets it.
+
+## Clip QA: `anim_check.py`
+
+`rig_check.py` checks the rig; `anim_check.py` checks a clip on it. Same headless setup (`blender-headless`).
+
+```bash
+python anim_check.py -- --blend hero.blend --rig Rig --action Run --loop
+python anim_check.py -- --blend hero.blend --rig Rig --action Walk --feet foot.L foot.R --contact-mm 20 --tol-mm 5
+```
+- `--loop`: the end hands over to the start (joint positions measured from the root bone, so clips with root motion still pass). A walk that "hitches" every cycle fails this.
+- Pops: any joint that moves far more in one frame than it usually does (default 6× its median step), which catches a wrong key or a rotation flipping the long way round.
+- `--feet`: while a foot is planted (within `--contact-mm` of its lowest height) it should not drift sideways; drift over `--tol-mm` is foot sliding. Use it on clips that move the rig forward; for in-place clips, check sliding in the engine with the real move speed instead.
+
+Prints JSON, exit 1 on any problem. Tested 28 Dec 2026 (bpy 5.3.1): a clean arm loop passed; moving the last key gave a 684 mm loop gap; a one-frame bad key showed as a pop on frames 8 and 9; a foot dragged 30 cm while planted was flagged as `foot_slide 300 mm` and the still foot passed.
+
+Comparing the exported GLB/FBX motion against the source, frame by frame: `blender-export-check`.

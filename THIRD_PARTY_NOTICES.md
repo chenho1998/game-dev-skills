@@ -6,14 +6,13 @@ The repo's own [LICENSE](LICENSE) (MIT, © 2026 Chen Ho) covers everything writt
 
 ## 1. Copied unchanged (their licence applies, and travels with the folder)
 
-Each of these folders contains its upstream `LICENSE` (and `NOTICE` where the upstream has one), so the licence stays attached if you copy a single skill into another project. Do not remove those files.
+Each of these folders contains its upstream `LICENSE` and `NOTICE`, so the licence stays attached if you copy a single skill into another project. Do not remove those files.
 
 | Skills | Upstream | Licence | Copyright |
 |---|---|---|---|
 | unity-csharp-scripting, unity-input-system, unity-physics, unity-navmesh, unity-scriptableobjects, unity-build-pipeline, unity-build-size, unity-animation, game-feel, audio-design, save-systems, game-ui-ux, performance-optimization, ai-behavior-trees-utility-ai, game-ai, procedural-gen, create-game-assets, card-game, web-game-playtest, steam-publish, itch-publish, prototype-fast, game-docs, game-loop | [gamedev-skills/awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) | Apache-2.0 (with NOTICE) | © 2026 Abhishek Barali and contributors |
-| blender-core, blender-scene-setup, blender-hardsurface-modeling, blender-sculpting, blender-retopology-uv, blender-pbr-materials, blender-texture-baking, blender-geometry-nodes, blender-character-rigging, blender-animation, blender-game-optimization, blender-export-pipelines, blender-asset-qa, blender-environment-kits, blender-stylized-npr, blender-pipeline-automation | [EL4CTEO/blender-skills](https://github.com/EL4CTEO/blender-skills) | MIT | © 2026 EL4CTEO |
 
-Repo-level copies: `third_party/awesome-gamedev-agent-skills/`, `third_party/blender-agent-skills/`.
+Repo-level copy: `third_party/awesome-gamedev-agent-skills/`.
 
 ## 2. Written for this repo from public sources (our own words and code, MIT © Chen Ho)
 
@@ -38,6 +37,7 @@ These skills summarise documentation and posts in new wording, with original cod
 | motion-react, animejs, konva-canvas, lottie-web, gifenc-share-gifs, web-2d-game-motion | motion, anime.js, Konva, lottie-web, gifenc | MIT | |
 | remotion-trailers | Remotion docs and remotion-dev/skills | Remotion licence (tool); skills repo shows no licence | rules re-stated in our own words; using Remotion itself needs a company licence above 3 people |
 | game-engineering-rigor, game-perf-measurement, game-verification-harness | pstack by Lauren Tan, in cursor/plugins | MIT | licence copy in `third_party/pstack/` |
+| blender-headless, blender-game-qa, blender-export-check, blender-uv-pbr-baking, blender-procedural-kits; `anim_check.py` in character-rigging-retargeting | Blender Python API (facts only); ideas from reviewing EL4CTEO/blender-skills | EL4CTEO: MIT | written from scratch 28 Dec 2026 to replace 16 skills that had been copied from EL4CTEO; no text or code from it |
 | blender-ai-modeling | X article by @ditherxyz, "Claude + Blender: The Full 3D Guide" (Dec 2026) | no licence (all rights reserved) | ideas only; rules, prompts, example model, `build.py` and `gap_check.py` are original (rewritten 28 Dec 2026) |
 | agent-3d-studio | X article by @m4lkxx, "3D Motion Studio" (Dec 2026); Anthropic's Opus 5.6 prompting guide | no licence / Anthropic docs | ideas only, wording and `frame_checks.py` original; one short tested phrase from Anthropic's guide is quoted as such |
 | game-audio | X article by @benshandebiao on Don't Starve's music | no licence | method in our own words; Don't Starve is a trademark of Klei Entertainment, named only to credit the analysis |

@@ -1,17 +1,30 @@
-# Sources: Blender agent skills (EL4CTEO/blender-skills)
+# Sources: Blender headless tools
 
-Origin: github.com/EL4CTEO/blender-skills ("Blender Agent Skills"), MIT, by EL4CTEO and contributors. Shared by Chen on 28 Dec 2026 and reviewed the same day at release 2.1.3 (26 Dec 2026), main branch.
+## History
 
-What it is: 28 Agent Skills and about 45 headless tools for Blender 5.2 LTS and 5.3, run through one runner (`skills/blender-core/scripts/run_in_blender.py`) that starts Blender in the background, one process per call, and returns JSON. Each skill folder carries its own copy of the shared helper `_bpyx.py`, so skills work when installed alone. Also ships a Claude Code / Codex plugin, an npm installer and a test suite run against real Blender builds.
+- 28 Dec 2026: Chen shared [EL4CTEO/blender-skills](https://github.com/EL4CTEO/blender-skills) (MIT, release 2.1.3). 16 of its skills were copied in unchanged (commit 7039f07).
+- Same day, Chen asked for them to be rewritten as our own. The 16 copied folders and `third_party/blender-agent-skills/` were removed and replaced by five skills written from scratch: `blender-headless`, `blender-game-qa`, `blender-export-check`, `blender-uv-pbr-baking`, `blender-procedural-kits`, plus `anim_check.py` in `character-rigging-retargeting`.
+- What was kept from EL4CTEO is only the idea of the toolset (headless scripts that print JSON, a budget per platform, export then re-import, kit seam checks). No text or code was taken, and none of its scripts were run here. Its folder layout (one runner, per-skill helper copies) was not used: our scripts are each one standalone file.
+- The old copies remain in this repo's git history before this rewrite.
 
-Copied unchanged (folder names kept, so the runner finds sibling skills): blender-core, blender-scene-setup, blender-hardsurface-modeling, blender-sculpting, blender-retopology-uv, blender-pbr-materials, blender-texture-baking, blender-geometry-nodes, blender-character-rigging, blender-animation, blender-game-optimization, blender-export-pipelines, blender-asset-qa, blender-environment-kits, blender-stylized-npr, blender-pipeline-automation. Licence: third_party/blender-agent-skills/LICENSE.
+## What the new scripts are built on
 
-Left out: rendering, compositing, lighting-lookdev, camera-framing, video-editing, weather-fx, simulation, clothing, hair-grooming, facial-shapekeys, gaussian-splats, addon-development (film, product shots or special cases). Install the full set with `/plugin marketplace add EL4CTEO/blender-skills` if one is needed.
+Blender's Python API (`bpy`, `bmesh`, Geometry Nodes, Cycles baking, the glTF and FBX add-ons), as it behaves in Blender 5.3. Blender 5.x changes that mattered: slotted actions (no `Action.fcurves`), `mod.properties.inputs` for Geometry Nodes modifier inputs, the Random Value node's single "Value" output.
 
-Checked: read the README, AGENTS.md, CHANGELOG and the game-optimization skill in full; searched every copied script for network access, file deletion and shell calls (none found besides the runner starting Blender, and `wslpath` on Windows/WSL).
+## Tests (28 Dec 2026, bpy 5.3.1 on Python 3.13, Linux, no GPU)
 
-Not checked: the tools were not run. Blender itself can't be downloaded in this environment, and running the repo's scripts here was stopped by a safety check. The repo's own test suite runs them against real Blender 5.2/5.3 builds; run `python skills/blender-core/scripts/run_in_blender.py --tool qa_check --require-pass -- --objects Cube` on your machine as a first check.
+| Script | Test | Result |
+|---|---|---|
+| scene_audit.py | clean file; file with negative and unapplied scale, auto name, part below the floor, missing image | clean passed; each problem reported on the right object |
+| batch.py | two files, one broken | one ok, one failed, exit 1, report written |
+| asset_qa.py | clean crate; file with flipped faces, holes, no UVs, unweighted vertex, two floors in the same place | clean passed; each problem found on the right object, z-fight pair named; 4 review renders written |
+| asset_stats.py | crate with a 4096² texture; LOD set | over web budget (texture), passed desktop; LOD and collision roles recognised |
+| make_lods.py | sphere; flat panel | 3,968 → 1,984 / 992 / 396 tris; panel 972 → 12 (planar) |
+| export_check.py | two-bone bending arm to GLB and FBX; same with Preserve Volume on | both matched; Preserve Volume flagged as 14 mm motion difference |
+| bake_maps.py | bevelled high onto plain low cube, 256² | normal, AO, roughness and ORM written; normal map shows the bevels |
+| texel_density.py | 1 m cube, 1024² | 333 px/m, 64% coverage, flagged vs 512 |
+| scatter.py | 20 × 20 m plane; 30° slope | 111 / 94 instances for two seeds; realize → 8,096 tris; slope limit 20° → 0, 40° → 102 |
+| kit_check.py | off-grid floor; matching and mismatched wall pairs | floor flagged (size, origin); matching pair 0 gaps; mismatch 2 and 4 seam points |
+| anim_check.py | arm loop; broken last key; one bad key; sliding foot | pass; 684 mm loop gap; pop on frames 8–9; 300 mm foot slide |
 
-Overlap with skills already here: `blender-for-games` (rules, Blender MCP), `blender-ai-modeling` (parts.json workflow, `build.py`, `gap_check.py`) and `character-rigging-retargeting` (auto-rigger choice, `rig_check.py`) stay; the README says which to use when. `blender-game-optimization`'s budget table (web prop 10k / character 30k triangles, mobile 3k / 15k) is a planning default, as it says.
-
-On 28 Dec 2026 each copied folder also got the upstream LICENSE file, so the licence stays with a skill copied on its own.
+Not tested here: the Blender app itself (can't be downloaded in this environment; the `bpy` package is the same code), Windows/macOS paths, and import into Unity or three.js.

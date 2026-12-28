@@ -43,21 +43,21 @@ Craft skills for any of the games, web or Unity. Not tied to one library.
 | [game-idea-research](skills/game-idea-research/SKILL.md) | publisher-watching routine (@huawei6868) | where to see what big publishers are testing, 15-minute routine, idea log, signal rule |
 | [game-launch-playbook](skills/game-launch-playbook/SKILL.md) | ex-Tencent publisher's notes (@tracyyun66) | polish, tech then retention then money tests, analytics before testing, first players and the next batch |
 
-## Blender agent skills (from EL4CTEO/blender-skills)
+## Blender headless tools for games
 
-16 of the 28 skills from [EL4CTEO/blender-skills](https://github.com/EL4CTEO/blender-skills) (MIT, release 2.1.3 of 26 Dec 2026), copied unchanged; licence in [third_party/blender-agent-skills](third_party/blender-agent-skills/). They target Blender 5.2 LTS and 5.3 and come with headless tools run through one runner: start with **`skills/blender-core/SKILL.md`** (`python skills/blender-core/scripts/run_in_blender.py --list`). Each tool returns JSON: `ok` means it ran, `pass` means the result was accepted.
+Our own Blender skills for running Blender without the window and checking assets before they go into a game. Every script is original, follows the same rules (args after `--`, one JSON result printed last, exit 0 pass / 1 problems / 2 bad input, never overwrites its input) and was tested with Blender 5.3 as the `bpy` Python package on 28 Dec 2026. Start with **`skills/blender-headless/SKILL.md`** for setup.
 
-| Area | Skills | Use for |
+| Skill | Scripts | Use for |
 |---|---|---|
-| Runner and scene | [blender-core](skills/blender-core/SKILL.md), [blender-scene-setup](skills/blender-scene-setup/SKILL.md), [blender-pipeline-automation](skills/blender-pipeline-automation/SKILL.md) | find and run tools headless, audit units/transforms, batch a folder with per-file JSON |
-| Modeling | [blender-hardsurface-modeling](skills/blender-hardsurface-modeling/SKILL.md), [blender-sculpting](skills/blender-sculpting/SKILL.md), [blender-geometry-nodes](skills/blender-geometry-nodes/SKILL.md), [blender-environment-kits](skills/blender-environment-kits/SKILL.md) | bevel/boolean stacks, organic forms, procedural props, terrain, scatter and modular seams |
-| Surfaces | [blender-retopology-uv](skills/blender-retopology-uv/SKILL.md), [blender-pbr-materials](skills/blender-pbr-materials/SKILL.md), [blender-texture-baking](skills/blender-texture-baking/SKILL.md), [blender-stylized-npr](skills/blender-stylized-npr/SKILL.md) | retopo, UVs and texel density, PBR and wear, normal/AO/packed bakes, toon shading |
-| Characters | [blender-character-rigging](skills/blender-character-rigging/SKILL.md), [blender-animation](skills/blender-animation/SKILL.md) | Rigify rigs, joint deformation tests, retargeting, baking clips, loop checks |
-| Ship to the game | [blender-game-optimization](skills/blender-game-optimization/SKILL.md), [blender-export-pipelines](skills/blender-export-pipelines/SKILL.md), [blender-asset-qa](skills/blender-asset-qa/SKILL.md) | triangle/material/texture budgets per platform, LODs, FBX/GLB export to Unity and the web with re-import checks, z-fighting/floating parts/UV/weight QA |
+| [blender-headless](skills/blender-headless/SKILL.md) | `scene_audit.py`, `batch.py` | run Blender headless (app or `pip install bpy`), audit units, scale, rotation, names, origins and missing images, run any script over a folder of files |
+| [blender-game-qa](skills/blender-game-qa/SKILL.md) | `asset_qa.py`, `asset_stats.py`, `make_lods.py` | mesh health (holes, flipped faces, z-fighting, UVs, weights) with review renders, budgets for mobile/web/desktop, LOD copies |
+| [blender-export-check](skills/blender-export-check/SKILL.md) | `export_check.py` | GLB/FBX export with settings that work in three.js and Unity, then re-import and compare, including skinned motion |
+| [blender-uv-pbr-baking](skills/blender-uv-pbr-baking/SKILL.md) | `bake_maps.py`, `texel_density.py` | UV and texel density rules, materials that export, normal/AO/roughness bakes and ORM packing |
+| [blender-procedural-kits](skills/blender-procedural-kits/SKILL.md) | `scatter.py`, `kit_check.py` | editable Geometry Nodes scatter, modular kit grid and seam checks, toon looks that survive export |
 
-Left out (film or special cases): rendering, compositing, lighting-lookdev, camera-framing, video-editing, weather-fx, simulation, clothing, hair-grooming, facial-shapekeys, gaussian-splats, addon-development. Some kept skills mention those; they live in the full set (`/plugin marketplace add EL4CTEO/blender-skills`).
+Clip checks (`anim_check.py`: loops, pops, foot sliding) live in `character-rigging-retargeting` next to `rig_check.py`.
 
-Which Blender skill when: `blender-for-games` for the game-ready rules and Blender MCP setup; `blender-ai-modeling` for having an AI build a model from a measured parts list; `character-rigging-retargeting` for picking an AI auto-rigger and engine retargeting fixes; these EL4CTEO skills for running the actual headless steps and checking the result (`mesh_stats --budget web|mobile`, `make_lods`, `qa_check`, `check_export`). Our `rig_check.py` and `gap_check.py` still work; `qa_check` and `check_export` cover more.
+Which Blender skill when: `blender-for-games` for the game-ready rules and Blender MCP setup; `blender-ai-modeling` for having an AI build a model from a measured parts list; `character-rigging-retargeting` for rigs and clips; the five above for headless checks and exports. Ideas for this set came from reviewing [EL4CTEO/blender-skills](https://github.com/EL4CTEO/blender-skills) (MIT); no text or code was taken from it.
 
 ## 3D game studio list and agent studio (from @m4lkxx)
 
@@ -104,8 +104,8 @@ Where these overlap with the skills above: use `game-audio` for small-game music
 - **Codex:** point `AGENTS.md` at these files or paste the master skill's rules into it.
 - **Unity projects** (e.g. Tapau Run): use `blender-for-games` (FBX section), the asset-budget rules and `unity-mcp` (agent drives the editor); the web libraries don't apply.
 
-Sources and versions: [docs/sources.md](docs/sources.md) (3D), [docs/sources-2d-motion.md](docs/sources-2d-motion.md) (2D motion) [docs/sources-game-craft.md](docs/sources-game-craft.md) (audio, art style, ideas, launch), [docs/sources-rigging.md](docs/sources-rigging.md) (rigging), [docs/sources-pstack.md](docs/sources-pstack.md) (engineering rigor), [docs/sources-blender-ai.md](docs/sources-blender-ai.md) (AI modeling), [docs/sources-3d-studio.md](docs/sources-3d-studio.md) (3D studio list and article), [docs/sources-blender-agent-skills.md](docs/sources-blender-agent-skills.md) (copied Blender skills) and [docs/sources-awesome-gamedev.md](docs/sources-awesome-gamedev.md) (copied skills).
+Sources and versions: [docs/sources.md](docs/sources.md) (3D), [docs/sources-2d-motion.md](docs/sources-2d-motion.md) (2D motion) [docs/sources-game-craft.md](docs/sources-game-craft.md) (audio, art style, ideas, launch), [docs/sources-rigging.md](docs/sources-rigging.md) (rigging), [docs/sources-pstack.md](docs/sources-pstack.md) (engineering rigor), [docs/sources-blender-ai.md](docs/sources-blender-ai.md) (AI modeling), [docs/sources-3d-studio.md](docs/sources-3d-studio.md) (3D studio list and article), [docs/sources-blender-agent-skills.md](docs/sources-blender-agent-skills.md) (Blender headless tools) and [docs/sources-awesome-gamedev.md](docs/sources-awesome-gamedev.md) (copied skills).
 
 ## Licences and credits
 
-The skills written for this repo are under the [MIT licence](LICENSE), © 2026 Chen Ho. Skills copied from other repos (the 24 awesome-gamedev skills, Apache-2.0, and the 16 EL4CTEO Blender skills, MIT) keep their own licence: each of those folders has its own `LICENSE` (and `NOTICE`), which applies to that folder instead. Keep those files when you copy a skill into a game repo. Every skill's origin and licence is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The skills written for this repo are under the [MIT licence](LICENSE), © 2026 Chen Ho. Skills copied from other repos (the 24 awesome-gamedev skills, Apache-2.0) keep their own licence: each of those folders has its own `LICENSE` and `NOTICE`, which applies to that folder instead. Keep those files when you copy a skill into a game repo. Every skill's origin and licence is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

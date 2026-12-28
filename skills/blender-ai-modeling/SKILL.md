@@ -106,4 +106,4 @@ Start small: a desk object with under 25 parts and one side you can measure. `ex
 
 Related: `blender-for-games` (game-ready checklist, export settings, community Blender MCP), `gltf-transform`, `character-rigging-retargeting`, `game-art-style`.
 
-After the build: `blender-asset-qa` (`qa_check`: z-fighting, floating parts, normals, UVs) and `blender-game-optimization` (`mesh_stats --budget web`, `make_lods`) check and shrink the result; `blender-export-pipelines` exports and re-imports it.
+After the build: `blender-game-qa` (`asset_qa.py`: z-fighting, holes, flipped faces, UVs; `asset_stats.py --budget web`; `make_lods.py`) checks and shrinks the result; `blender-export-check` exports and re-imports it.
