@@ -1,108 +1,87 @@
 ---
 name: web-game-playtest
-description: >
-  Playtests a browser game through real inputs and verifies the result with screenshots,
-  game state and browser errors. Use for a playable web build, a canvas smoke test, an
-  automated game replay or checking a mobile tap, score or restart in Playwright. Not for
-  building a whole game (game-loop), ordinary website QA or fixing Phaser physics
-  (phaser-arcade-physics).
+description: Repeatable automated playtests for browser games - a JSON replay plan (keys, holds, clicks and taps at canvas fractions, drags, waits on game state, expectations, screenshots, frame timing) run by a Playwright script that reports failures, page errors and console errors, plus how to expose a small test hook from the game. Use to smoke-test every build of a web game, catch regressions in input or flow, or collect frame times on a fixed path.
 ---
 
-# Browser game playtesting
+# Browser game playtest runner
 
-Prove a short player journey in the running build. Use the project's existing browser tests,
-an available browser driver, or the bundled local runner. Keep test data and saves isolated.
+`game-playtesting` covers the agent playtest loop and the bug report. This skill is the runner: the same path, every build, with pass/fail.
 
-## Workflow
+## 1. Give the game a test hook
 
-1. Find the launch command, actual controls, starting state and expected outcome. Run the
-   build and relevant logic tests. Open a self-contained local HTML game offline or start a
-   trusted local server bound to loopback. Record the target and viewport. Use a new
-   browser context with no personal login.
-2. Pick an observable **before → input → after**. Example: score reads 0, move right to
-   a pickup, score becomes 1. Include a failure or alternate route, then restart in the
-   same tab. Check that one action still counts once. Try holding the activation key on
-   a focused button. Native key repeat can produce multiple clicks.
-3. Wait for an interactive control or gameplay state. Drive real keys, clicks, taps or drags.
-   A canvas element alone can appear before a loader or physics world is ready. Never
-   mutate the state under test to force a pass.
-4. Capture opening, active play and outcome. Inspect the **whole viewport** for controls
-   covering the player, a blank renderer, clipped text and layout jumps. On a short laptop
-   (e.g. 1024 × 600) and a phone in both orientations, check that the player can read the
-   cues and reach the controls. Touch emulation cannot measure phone GPU speed.
-5. Read page exceptions, console errors, failed requests and HTTP failures. Verify the
-   state change and the screenshot agree. Report reproduction steps and actual evidence.
-   When asked to fix problems, replay the same route on the changed build, then a new one.
-
-## Local runner
-
-From a trusted directory with `playwright` or `@playwright/test` installed, use the absolute
-path of this skill's `scripts/playtest.mjs`. Use `--file` for a standalone HTML file. For
-a URL start the server first.
-If the package is absent, use an available browser tool or an isolated test environment.
-Keep test dependencies out of the game's production bundle.
-
-```bash
-node scripts/playtest.mjs --file "My Game.html" --plan pickup.json --out offline-01
-node scripts/playtest.mjs http://127.0.0.1:5173 --plan pickup.json --out run-01
+Canvas games have no DOM to inspect, so expose a tiny read-only view of state in test builds:
+```ts
+// only with ?test=1 (or import.meta.env.DEV)
+if (new URLSearchParams(location.search).has("test")) {
+  (window as any).game = {
+    get state() { return store.getState().screen; },              // "title" | "playing" | "results"
+    get time() { return store.getState().elapsed; },
+    get coins() { return store.getState().coins; },
+    get player() { const p = store.getState().player; return { x: p.x, y: p.y, speed: p.speed }; },
+  };
+}
 ```
+Also accept `?seed=` so a run uses a fixed random seed (`procedural-gen`), and consider `?speed=4` to run game time faster in tests.
 
-Example `pickup.json` for a game with HTML score and restart controls. Adapt selectors,
-values and keys to the actual game. Each output directory must be new.
+## 2. Write a plan
 
 ```json
 {
+  "url": "http://localhost:5173/?seed=42&test=1",
   "viewport": [1280, 720],
   "steps": [
-    {"click": "#start"},
-    {"expectText": ["#score", "0"]},
-    {"capture": "ready"},
-    {"down": "ArrowRight"},
-    {"expectText": ["#score", "1"]},
-    {"up": "ArrowRight"},
-    {"capture": "pickup"},
-    {"click": "#retry"},
-    {"expectText": ["#score", "0"]},
-    {"capture": "reset"}
+    { "waitFor": "window.game?.state === 'title'", "timeoutMs": 15000 },
+    { "shot": "01-title" },
+    { "press": "Enter" },
+    { "waitFor": "window.game.state === 'playing'" },
+    { "repeat": 3, "steps": [ { "press": "ArrowUp", "holdMs": 600 }, { "press": "ArrowLeft", "holdMs": 150 } ] },
+    { "drag": [[0.2, 0.75], [0.5, 0.7], [0.8, 0.75]], "ms": 400 },
+    { "frames": 3000 },
+    { "expect": "window.game.player.speed > 0", "label": "rider moves" },
+    { "shot": "02-playing" }
   ]
 }
 ```
+Steps: `wait` (ms), `waitFor` (a JS expression, with `timeoutMs`), `press` (a key, optional `holdMs`), `keys` (a list, with `gapMs`), `click` / `tap` (`[x, y]` as fractions of the canvas, so plans survive resolution changes; `tap` needs `"touch": true`), `drag` (2+ points, `ms`), `shot` (screenshot name), `expect` (expression that must be truthy, with a `label`), `repeat` (`times` + `steps`), `frames` (record frame times for N ms). Put plans in `tests/plans/` and keep them short: one per flow (first delivery, pause and resume, results screen, settings).
 
-For canvas coordinates, continuous gestures, state hooks or CI read
-[browser plans](references/browser-plans.md). Add `--video` to inspect movement between
-captures in a silent WebM. Use the project's tests for multitouch, iframes or pointer lock.
+Prefer `waitFor` on game state over fixed `wait`s: fixed waits are either slow or flaky.
 
-## Verify
+## 3. Run it
 
-Exit 0 means the plan finished with no captured browser errors, 1 means a browser or test
-failure, 2 means setup or plan error. Read `report.json` and open the PNGs even on success.
-Replay a route with the saved `plan.json` in a new directory. The report records the browser
-version and target, excluding the URL query and fragment. Offline mode also records the HTML
-file’s SHA-256 and flags requests for other local files. Use a loopback server for a
-multi-file build. Keep game data, plans, logs and recordings private. Inspect the pixels
-yourself. On failure check `failedStep` and `_failure.png` if available.
-Provide the evidence path, limitations and the first failed
-interaction. Stop only the local servers you started.
+```bash
+npm i -D playwright && npx playwright install chromium     # once
+npm run dev &                                              # or serve the production build
+node playtest.mjs tests/plans/first-delivery.json --out playtest-out
+```
+Writes `playtest-out/report.json` (every step with its time, expectations, console warnings and errors, page errors), screenshots, `fail-N.png` for each failed expectation, `crash.png` if a step threw, and `frames.json` for `performance-optimization`'s `frame_stats.py`. Exit 0 only when every expectation passed and the page threw no errors; 1 on failures; 2 for a bad plan or missing Playwright. `--headed` shows the browser.
+
+For phones, set `"touch": true` and a phone viewport (`[390, 844]`); it emulates touch and a high-DPI screen. Real devices still need a manual check for performance and audio.
+
+## Files here
+
+- `plan.mjs`: `validate(plan)` (clear errors for bad steps), `expand(steps)` (repeats flattened, drags turned into smooth pointer moves about every 16 ms), `toPixels`.
+- `playtest.mjs`: the Playwright runner.
+- `example-plan.json`, `plan.test.mjs` (`node plan.test.mjs`).
+
+Tested 28 Dec 2026: the example plan validated and expanded to 42 low-level steps (the 400 ms drag became 25 moves ending exactly on its last point); a deliberately bad plan produced 7 specific errors (bad URL, click outside the canvas, tap without touch, unsafe screenshot name, empty repeat, unknown step). The runner itself was syntax-checked but **not run against a browser**: browser downloads are blocked in the environment where it was written. Run it once on your machine against a dev build before relying on it in CI.
+
+## In CI
+
+```yaml
+- run: npm ci && npx playwright install --with-deps chromium
+- run: npm run build && (npx vite preview --port 5173 &) && npx wait-on http://localhost:5173
+- run: for p in tests/plans/*.json; do node playtest.mjs "$p" --out "out/$(basename $p .json)" || exit 1; done
+- uses: actions/upload-artifact@v4
+  if: always()
+  with: { name: playtest, path: out }
+```
+Headless Chromium in CI has no GPU: WebGL falls back to software rendering, so it's fine for flow tests and too slow for frame-time numbers. Measure performance on real hardware.
 
 ## Gotchas
 
-- **A test passes without moving** → it asserted an already true value. Establish the
-  starting state, trigger a different outcome and test the inverse on restart.
-- **Taps miss on high DPI** → use the on-screen canvas rectangle. Its drawing buffer can
-  be much larger. Avoid screen coordinates tied to one viewport.
-- **A held key does nothing** → check focus, overlays and pause state. Use `down` through
-  a state transition and `up` after it. A single `press` may fall between update ticks.
-- **Every test saves a black frame** → confirm the renderer and context, inspect page
-  errors and compare a headed run if available. A successful JS assertion cannot prove rendering.
-- **A local page loads remote content** → test a standalone file in offline mode to detect
-  network dependencies. In server mode only the initial URL is restricted to loopback.
-  Neither mode is a sandbox. Use a trusted build.
+- Audio and fullscreen need a user gesture; the runner clicks the canvas corner first.
+- Key names follow Playwright (`ArrowLeft`, `Space`, `Enter`, `KeyW`); games reading `event.code` vs `event.key` may need different names.
+- Expectations run in the page: keep them to reading state, never changing it.
+- Pointer lock (mouse-look games) doesn't work headless; add a test-mode input path.
 
-## Version notes
-
-Last verified 2026-12-14 with Node.js 24 and Playwright 1.66. The runner needs Node 22+,
-one of those packages and its Chromium browser or installed Chrome or Edge.
-[Playwright input](https://playwright.dev/docs/input) ·
-[Video](https://playwright.dev/docs/videos) ·
-[Locators](https://playwright.dev/docs/locators) ·
-[Browser contexts](https://playwright.dev/docs/browser-contexts)
+Related: `game-playtesting`, `game-verification-harness`, `performance-optimization`, `prototype-fast`.

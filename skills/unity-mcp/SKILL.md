@@ -7,7 +7,7 @@ description: Let Claude Code or Codex drive the live Unity Editor (Unity 2021.3 
 
 MCP for Unity (MIT, CoplayDev, maintained by Aura; v10.3.0, Oct 2026) is a Unity package plus a Python MCP server. Any MCP client (Claude Code, Codex, Cursor, VS Code) gets ~50 tools to create GameObjects, edit scripts, manage assets and run tests in an open editor. Not affiliated with Unity Technologies.
 
-Pair with the Unity skills copied from awesome-gamedev (`unity-csharp-scripting`, `unity-physics`, `unity-build-pipeline`…) for what the code should look like; this skill is about the bridge.
+Pair with the Unity skills (`unity-csharp-scripting`, `unity-physics`, `unity-build-pipeline`…) for what the code should look like; this skill is about the bridge.
 
 ## Setup (once per project)
 

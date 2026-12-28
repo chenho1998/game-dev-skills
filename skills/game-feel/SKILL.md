@@ -1,251 +1,75 @@
 ---
 name: game-feel
-description: >
-  Adds engine-neutral juice to a working mechanic: trauma-based screen shake, hit-stop, eased
-  tweens, squash and stretch, and knockback. Use when the game feels flat, weightless or not
-  punchy, or hits and jumps should feel satisfying. Not for coyote time (`platformer`), input
-  buffering (`input-systems`), camera follow (`camera-systems`) or HUD layout (`game-ui-ux`).
+description: Game feel ("juice") - make actions read and land with anticipation, impact and follow-through - screen shake from trauma, hit-stop, squash and stretch with springs, frame-rate-independent smoothing, particles, sound, haptics and camera, in tiers from minimum to lavish, plus how to keep it accessible. Tested TypeScript helpers and Unity notes included. Use when a game works but feels flat, floaty or unresponsive.
 ---
 
-# Game feel (juice)
+# Game feel
 
-Make a working action feel as good as it plays. A footfall sound, a moment of stillness
-or a small puff of dust can tell the player exactly when they landed. Keep visual changes
-off collision bodies. Hit-stop changes simulation time, so test input and timers too.
+Feel is the time between pressing a button and believing it worked. It comes from three beats on every important action:
 
-## When to use
+1. **Anticipation**: a tiny wind-up before (a squash before a jump, a flash before an attack). 50–100 ms, or it feels laggy.
+2. **Impact**: the moment it lands, stacked senses at once: a sound, a flash, shake, a freeze of a few frames, particles.
+3. **Follow-through**: settling after (overshoot and bounce back, dust, a number popping up and fading).
 
-- A hit, jump, landing, dash, pickup, death or button press works but feels weak.
-- Adding or tuning shake, hit-stop, easing, squash and stretch, flash, knockback, number pops.
-- Deciding how much juice is enough, and adding reduce-shake and reduce-flash options.
+Responsiveness comes first: input to visible reaction within one frame. No amount of juice fixes a jump that starts 100 ms late.
 
-**Not this skill:** jump controller math (`platformer`), generic input buffering and rebinding
-(`input-systems`), camera follow, deadzones and look-ahead (`camera-systems`, which exposes the
-offset this skill writes), mixing and ducking (`audio-design`), shader dissolves
-(`shader-programming`), tween and particle node APIs (`godot-animation`, `unity-animation`).
+## Files here (TypeScript, tested)
 
-## Workflow
+`feel.ts`: `Shake` (trauma that decays; shake = trauma², so small hits are subtle and big ones punch), `HitStop` (freeze frames that extend on overlapping hits instead of adding up), `Spring` (damped spring for squash/stretch, UI pops and bouncy follow), `squash(s)` (volume-keeping scale), `approach(current, target, halfLife, dt)` (smoothing that feels the same at any frame rate). Test: `node feel.test.ts`.
 
-1. **Find the event.** Try the interaction with effects off. Does the input register
-   on time? Can the player tell whether it worked? Hook a real state change such as `hit`,
-   `landed` or `picked_up`. If the mechanic emits none, add a signal or C# event first
-   instead of polling. If prediction or rollback replays it, suppress duplicate cues.
-2. **Give each event a tier** (table below) and fire that tier's bundle from one
-   `feedback(tier, pos)` call, so the whole game stays proportional. Start with 2-3
-   channels and add one at a time until the event reads. A tiny change in pose can do more
-   for a jump than a camera shake. Save hit-stop and strong shake for the medium and large tiers.
-3. **Ease everything that moves.** Overshoot (`back`) for pops, ease-out for settling,
-   ease-in only for anticipation. Keep direct control responsive. During a freeze, shake
-   decay and UI tweens run on real time. The frozen pose does not.
-4. **Ship accessibility toggles**: shake strength 0-100 %, reduce flashing and reduce camera
-   motion ([recipes](references/feedback-recipes.md)). With all three reduced, and with
-   sound muted, the outcome must still read.
-5. **Verify headless, then by eye.** Fire the event twice 30 ms apart. Assert that time
-   scale is back to its pre-hit value (1.0 in normal play) once the longer stop ends,
-   trauma reaches 0 within `1 / decay` real seconds even at time scale 0, and every scale
-   tween ends at its rest value. Change scenes mid-effect and check the same values. Then
-   ask the user to play and report whether the hit reads, whether anything feels nauseating
-   and whether a late input during the freeze registers when play resumes.
+Tested 28 Dec 2026: a full-trauma hit shook 12.5× harder than a 0.3 hit and stopped within a second; two overlapping 80 ms hit-stops froze 5 frames at 60 fps, not 10; the spring peaked at 1.093 at 144 fps and 1.092 at 30 fps; `approach` gave identical results at 30 and 144 fps, while a plain `x += (target - x) * 0.1` reached 9.58 at 30 fps and 10.00 at 144 fps after one second (the classic "feels different on a fast phone" bug).
 
-## Tiers
+## Tiers: add in this order
 
-| Tier | Trauma | Hit-stop | Particles | Extra | Example events |
-|------|:------:|:--------:|:---------:|-------|----------------|
-| small | 0.10-0.20 | none | 0-4 | tick SFX | footstep, coin, UI hover |
-| medium | 0.30-0.50 | 0.04-0.06 s | 6-12 | flash | normal hit, landing, pickup |
-| large | 0.70-1.00 | 0.10-0.15 s | 20-40 | flash, zoom, number | crit, boss hit, death, explosion |
+| Tier | Add | Why first |
+|---|---|---|
+| 1. Must | instant response, a sound per action, a visual change per action (flash, scale pop), clear hit/miss | without it the game reads as broken |
+| 2. Good | hit-stop on big impacts (40–100 ms), small shake, particles on hit and land, squash/stretch, pitch variation on repeated sounds | makes impacts land |
+| 3. Rich | camera kick and zoom on big moments, slow motion on a final hit, haptics, trails, screen flash, numbers that pop | delight; easy to overdo |
+| 4. Lavish | chromatic aberration, bloom bursts, freeze-frame cut-ins | only where the game's style wants it |
 
-## Patterns
+Spend tier 2–3 effort on the 3–5 actions the player does most (for a delivery game: accelerate, near-miss, delivery complete, crash, tip).
 
-### 1. Screen shake from decaying trauma
+## Recipes
 
-Here the camera owns its local rotation and offset. Put follow and look-ahead on
-a parent. Disable `ignore_rotation` on the camera to see roll, or leave it on if
-the horizon should stay level.
+- **Hit-stop**: freeze gameplay time (not UI, not audio) for 2–6 frames on heavy hits; scale with damage. Use `HitStop.update(realDt)` to get the time scale; drive animation with scaled time and the camera shake with real time.
+- **Shake**: add trauma 0.2–0.4 for small hits, 0.6–1 for crashes. Shake the camera's offset and roll a little, not its position in the world (so physics and aiming stay stable). Use noise, not random jumps per frame.
+- **Squash and stretch**: on landing, set the spring to 0.75 (squash) and let it bounce back; on jump, stretch to 1.2. Apply to a visual child, never to the collider.
+- **Overshoot**: UI panels, coins and score counters arrive with a spring (zeta 0.4–0.6) instead of a linear tween.
+- **Pitch and volume variation**: ±5–10% pitch and ±2 dB on repeated sounds (footsteps, coins); for streaks, step the pitch up (combo).
+- **Near-miss**: a whoosh, a brief slow-down (0.8× for 150 ms) and a "+close call" pop: free excitement in a traffic game.
+- **Numbers**: damage or tip numbers pop with a spring scale, drift up, fade; colour by meaning (gold for tips, red for loss).
+- **Coins to counter**: the coin flies to the HUD counter along a curve, the counter pops when it arrives.
 
-```gdscript
-# Godot 4.7–4.8. Measure elapsed time independently of slow motion.
-extends Camera2D
-@export_range(0.01, 10.0) var decay := 1.2
-@export var max_offset := Vector2(12, 8)
-@export var max_roll := 0.06
-@export_range(0.0, 1.0) var strength := 0.7
-var trauma := 0.0
-var _t := 0.0
-var _last := 0
-var _rest: Vector2
-var _angle: float
+## Web (three.js / React Three Fiber)
 
-func _enter_tree() -> void:
-    _rest = offset
-    _angle = rotation
-
-func add_trauma(amount: float) -> void:
-    if trauma <= 0.0:
-        _last = Time.get_ticks_usec()
-    trauma = minf(trauma + maxf(0.0, amount), 1.0)
-
-func _process(_delta: float) -> void:
-    if trauma <= 0.0:
-        return
-    var now := Time.get_ticks_usec()
-    var dt := (now - _last) / 1_000_000.0
-    _last = now
-    trauma = maxf(trauma - decay * dt, 0.0)
-    var shake := trauma * trauma * strength
-    _t += dt * 30.0
-    offset = _rest + max_offset * Vector2(sin(_t * 1.7), sin(_t * 2.3)) * shake
-    rotation = _angle + max_roll * shake * sin(_t * 1.1)
-
-func _exit_tree() -> void:
-    trauma = 0.0
-    offset = _rest
-    rotation = _angle
+```ts
+const shake = new Shake(0.25, 2);
+useFrame((state, dt) => {
+  const o = shake.update(Math.min(dt, 0.05));                 // clamp long frames (tab switch)
+  camera.position.copy(baseCamPos).add(new THREE.Vector3(o.x, o.y, 0)); // or offset a camera rig child
+  camera.rotation.z = THREE.MathUtils.degToRad(o.angleDeg);
+});
 ```
+Particles: `three-quarks-vfx`. Sound: `tonejs-game-music` and `audio-design`. Haptics: `navigator.vibrate(30)` works on Android browsers only, not iOS Safari; treat it as a bonus.
 
-Unity: drive `CinemachineBasicMultiChannelPerlin` `AmplitudeGain`/`FrequencyGain` from
-`trauma * trauma`, decaying with `Time.unscaledDeltaTime`; for one-off hits use a
-`CinemachineImpulseSource` on the hitter and a `CinemachineImpulseListener` on the camera.
+## Unity
 
-### 2. Hit-stop that survives overlapping hits
+- Shake: Cinemachine **Impulse Source** on the thing that hits, **Impulse Listener** on the camera; or apply `Shake` to a camera child's local position.
+- Hit-stop: set `Time.timeScale = 0` for a few frames using real time (`Time.unscaledDeltaTime`); animators that should keep moving use *Unscaled Time*; keep `Time.fixedDeltaTime` consistent when you slow down (`fixedDeltaTime = 0.02f * timeScale`) or physics stutters in slow motion.
+- Rumble: `Gamepad.current?.SetMotorSpeeds(low, high)` and reset to 0 after; mobile `Handheld.Vibrate()` is all-or-nothing, a native plugin gives short taps.
+- Tweens: DOTween or LitMotion for pops and overshoot; or the `Spring` class ported to C#.
 
-Use **one owner** for game speed. If a pause menu or slow-motion system already manages
-it, add the effect there. These standalone examples keep the slowest speed until the last
-deadline and restore the previous speed on exit. A hit during slow motion should never
-speed up the game. For multiplayer, consider local visual feedback instead of slowing
-the whole simulation.
+## Accessibility and restraint
 
-```gdscript
-# Godot 4.7–4.8. Attach once, not to every actor.
-extends Node
-var _until := 0
-var _previous := 1.0
+- Settings: screen shake slider (0–100%), flashes off, reduce motion (also respect `prefers-reduced-motion` on the web). Big flashes must stay under 3 per second.
+- Juice should never hide information: shake small during precise aiming, never shake the HUD.
+- If everything is loud, nothing is: keep tier 3 for the big moments.
 
-func hit_stop(duration := 0.08, slow := 0.05) -> void:
-    if duration <= 0.0 or not is_inside_tree():
-        return
-    if _until == 0:
-        _previous = Engine.time_scale
-    _until = maxi(_until, Time.get_ticks_usec() + ceili(duration * 1_000_000))
-    Engine.time_scale = minf(Engine.time_scale, maxf(slow, 0.0))
+## Check it
 
-func _process(_delta: float) -> void:
-    if _until > 0 and Time.get_ticks_usec() >= _until:
-        _restore()
+- Record the screen at 60 fps and step frame by frame: count the frames from input to first reaction (target 0–1) and the hit-stop length.
+- Playtest with juice off and on; if players can't tell when they hit, tier 1 is missing.
+- Run on a slow phone: effects use `approach`/springs with real dt so they look the same.
 
-func _restore() -> void:
-    if _until > 0:
-        Engine.time_scale = _previous
-        _until = 0
-
-func _exit_tree() -> void:
-    _restore()
-```
-
-```csharp
-// Unity 6.3. Members of one active MonoBehaviour.
-double until;
-float previous;
-
-public void HitStop(float duration = 0.08f, float slow = 0.05f) {
-    if (!isActiveAndEnabled || duration <= 0f) return;
-    if (until == 0) previous = Time.timeScale;
-    until = System.Math.Max(until, Time.realtimeSinceStartupAsDouble + duration);
-    Time.timeScale = Mathf.Min(Time.timeScale, Mathf.Max(0f, slow));
-}
-
-void Update() {
-    if (until > 0 && Time.realtimeSinceStartupAsDouble >= until) Restore();
-}
-
-void Restore() {
-    if (until == 0) return;
-    Time.timeScale = previous;
-    until = 0;
-}
-
-void OnDisable() => Restore();
-```
-
-### 3. Squash, stretch and overshoot
-
-```gdscript
-# Godot 4.7–4.8. Use on a visual child so collision stays unchanged.
-extends Node2D
-var _pop: Tween
-var _base: Vector2
-
-func pop() -> void:
-    if _pop and _pop.is_valid():
-        _pop.kill()
-    else:
-        _base = scale
-    scale = _base * Vector2(1.25, 0.8)
-    _pop = create_tween()
-    _pop.tween_property(self, "scale", _base, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-
-func _exit_tree() -> void:
-    if _pop and _pop.is_valid():
-        _pop.kill()
-        scale = _base
-```
-
-## Gotchas
-
-- **Shaking the body instead of the camera** desyncs collision and aim. Shake the camera offset
-  or a visual-only pivot.
-- **Random offset every frame** buzzes like static. Use noise or summed sines under a decaying
-  trauma value.
-- **Hit-stop never ends**: Unity `WaitForSeconds` or a Godot timer without `ignore_time_scale`
-  does not advance at time scale 0, and barely at 0.05. Wait in real time.
-- **Overlapping hit-stops** (two hits 30 ms apart) let the first timer restore time during the
-  second freeze. Share one deadline and restore the speed that was active before the first hit.
-- **Shake freezes off-centre during hit-stop** when it decays with scaled delta. Decay with real
-  time (Godot `Time.get_ticks_usec()`, Unity `Time.unscaledDeltaTime`).
-- **UI and menu tweens crawl during hit-stop.** Godot `Tween.set_ignore_time_scale(true)`; Unity
-  coroutines with `Time.unscaledDeltaTime`.
-- **Time scale does not slow audio** in Godot or Unity, so a long freeze plays the impact sound
-  over a frozen picture. Keep stops short or lower `AudioServer.playback_speed_scale` too.
-- **Hit-stop on every frame of a held or multi-hit attack** locks the game. One per impact, and
-  skip it on hits that land during an active stop.
-- **Juice that never returns to rest** (scale drift, shake that does not decay) stops reading as
-  feedback. Snap to the rest value at the end of every effect.
-- **Over-juicing routine actions** causes nausea and hides real impacts. Footsteps get the small
-  tier or nothing.
-- **Feedback that blocks input.** Long freezes and uncancellable animations feel like lag; keep
-  freezes under about 0.15 s and buffer input through them.
-- **Flashing past the photosensitivity limit.** Large bright flashes must stay at or under three
-  per second (WCAG 2.3.1), and a reduce-flashing option should replace them with a tint.
-
-## References
-
-- `references/feedback-recipes.md`: read when you need the easing cheat sheet, an eased pop for
-  Unity without a tween package, flash, knockback, number-pop and particle recipes, or the
-  per-engine binding summary (Godot, Unity, Phaser).
-
-## Related skills
-
-- `game-visuals` can help choose between an event burst and an ambient glint, keeping pickups distinct.
-- In Phaser, use `phaser-core` for scene restarts. Cancel pending pickup tweens and reset
-  the sound streak so a previous run cannot play a chime over the next one.
-- `camera-systems`: owns follow and framing; this skill only writes the shake offset.
-- `godot-animation`, `unity-animation`: the tween, AnimationPlayer and particle APIs.
-- `audio-design`: the sound layer of each feedback bundle.
-- `physics-tuning`: knockback forces and a stable timestep.
-- `platformer`: jump feel controls that juice sits on top of.
-
-## Version notes
-
-Godot examples tested headless on 4.7.2 and 4.8 on 2026-12-14. Unity code needs a project check.
-
-- Godot 4.7–4.8: `SceneTree.create_timer(time_sec, process_always, process_in_physics,
-  ignore_time_scale)`, `Tween.set_ignore_time_scale()`, `Camera2D.ignore_rotation` (default
-  `true`); `Engine.time_scale` scales `_process`/`_physics_process` delta, `Timer` and
-  `SceneTreeTimer` but not audio (https://docs.godotengine.org/en/4.7/classes/class_engine.html).
-- Unity 6.3 LTS with Cinemachine 3.1 (3.1.8 is the latest release, 23 November 2026):
-  `CinemachineBasicMultiChannelPerlin`, `CinemachineImpulseSource`,
-  `CinemachineImpulseListener` (https://packages.unity.com/com.unity.cinemachine).
-- WCAG 2.2 success criterion 2.3.1, three flashes or below threshold
-  (https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html).
-- Trauma-based shake follows Squirrel Eiserloh's GDC 2016 talk "Math for Game Programmers:
-  Juicing Your Cameras With Math".
+Related: `audio-design`, `three-quarks-vfx`, `web-2d-game-motion`, `postprocessing` (bloom bursts), `unity-animation`, `game-ui-ux`.

@@ -1,221 +1,100 @@
 ---
 name: unity-build-size
-description: >
-  Finds and shrinks what makes a Unity 6.7 or 6.3 LTS build too big: Build Report reading,
-  uncompressed textures, glTFast models, PCM audio and per-platform levers. Use when an APK, AAB, WebGL build
-  or Steam depot is over a size limit or the download is too big. Not for frame rate
-  (`performance-optimization`), build scripts or stripping (`unity-build-pipeline`) or store
-  uploads (`steam-publish`).
+description: Make a Unity build smaller with evidence - set the size limit for the store, read the Build Report to see what ships, scan import settings for the usual culprits (huge or uncompressed textures, PCM audio, Read/Write meshes, Resources folder), fix the biggest category first, and compare builds. Includes build_size.py and platform notes for Android, iOS, WebGL and Steam. Use when a Unity build is too big or grew unexpectedly.
 ---
 
 # Unity build size
 
-Bring a Unity player build under a size limit: measure the thing that is limited, fix the few
-assets and settings that dominate it, rebuild, and prove the result runs. Targets **Unity 6.7 LTS
-(6000.7)** and **6.3 LTS (6000.3)**; the scripts were exercised against glTFast 6.20.0 projects. Keep an existing project's
-version from `ProjectSettings/ProjectVersion.txt`.
+## 1. Know the limit
 
-Script paths below are relative to this skill's folder. Both scripts are read-only, standard-library
-Python 3.10+.
+| Target | What's limited | Practical goal |
+|---|---|---|
+| Google Play | AAB base download ≤ 200 MB compressed; bigger content via Play Asset Delivery | under 150 MB for a casual game; every 6 MB costs installs on mobile data |
+| App Store | ~200 MB is the cellular download prompt; app size up to 4 GB | under 200 MB |
+| WebGL (itch.io, web portals) | first load time; portals often cap around 50–250 MB | under 30 MB compressed for the first load, load the rest later |
+| Steam | no real limit; patch size matters | keep files stable so updates are small (see `steam-publish`) |
 
-## 1. Pin what is limited
-
-A build has several sizes, and fixing the wrong one wastes the user's time. Find out which file is
-limited and by how much, then read **only** the matching reference:
-
-| Target | What is usually limited | Read |
-|--------|-------------------------|------|
-| Browser (itch.io, portals, own site) | each file in `Build/` (itch.io: 200 MB per file) and the compressed download | [references/platform-web.md](references/platform-web.md) |
-| Android (APK, AAB, Google Play) | the download Play computes from the AAB | [references/platform-android.md](references/platform-android.md) |
-| iOS (App Store, TestFlight) | the thinned download per device | [references/platform-ios.md](references/platform-ios.md) |
-| Windows, macOS, Linux (zip, jam, Steam) | the archive, the installed folder, or Steam patch size | [references/platform-desktop-steam.md](references/platform-desktop-steam.md) |
-
-If the user names a number but not the file it applies to, ask that one question. With no hard
-limit, pick what the user pays for (download, installed size, patch size) and say which one you
-measured. Write down the current size of that file before you change anything: it is the
-baseline you compare against.
+Store limits change; check the store's current page before relying on a number.
 
 ## 2. Measure what ships
 
-Build once (or use the last build of this Editor session) and summarize the Build Report:
+After any build (batch mode or Editor), the Editor log holds a **Build Report**: size per category and every asset sorted by size.
+```bash
+python build_size.py log ~/Library/Logs/Unity/Editor.log --top 15 --budget-mb 150
+python build_size.py log build/android.log --previous build/android_last.log     # what grew
+```
+`build/android.log` is whatever you passed to `-logFile`. Keep the log of every release build so you can compare.
+
+The category numbers are *uncompressed* user assets; the final APK/AAB/WebGL file is compressed, so it's smaller. Use the report to find causes, the file size to check the limit.
+
+Tested 28 Dec 2026 with a synthetic report: a new 8k skyline texture showed up as the top growth (+21.3 MB) and the build failed a 150 MB budget by 14.3 MB.
+
+## 3. Find the causes without the Editor
 
 ```bash
-python scripts/build_report.py ~/Library/Logs/Unity/Editor.log --top 20
+python build_size.py scan . --platform Android --max-texture 2048
 ```
-
-Log paths: Windows `%LOCALAPPDATA%\Unity\Editor\Editor.log`, Linux
-`~/.config/unity3d/Editor.log`, from Unity 6.5 `<project>/Logs/Editor.log` unless Use Global Editor
-Log or `-useGlobalLog` is set, batch mode the `-logFile` path. Categories say *what kind* of data
-dominates; the asset list says *which files*. The sizes are uncompressed and in MiB, so they are
-not the download size: always compare against the file you measured in step 1.
-
-When the Unity CLI is installed (`unity --version`), it can make the build and keep its log:
-`unity build . --profile "<Build Profile name>" --output <output path> --log-file build.log`, then run
-`build_report.py build.log`. Without it, use the Editor's Build Profiles window or the project's
-build script.
-
-## 3. Find the causes in the project
-
-```bash
-# --platform: the one you ship, as Standalone, Android, iPhone or WebGL
-python scripts/check_unity_build_size.py path/to/Project --platform WebGL --max-texture-size 2048
-```
-
-Without the right `--platform`, that platform's texture overrides are not checked. Each
-`WARNING` names a file, the setting, an estimated build cost and a `fix:` line; `NOTE`s are
-context. The checker cannot know which assets a build references, so cross it with the Build
-Report: an asset no shipped scene uses costs nothing.
+Reads `.meta` import settings (using the platform override when one is set) and flags: textures above the limit or uncompressed, Read/Write enabled meshes and textures (doubles their memory), PCM or decompress-on-load audio over 1 MB, and everything in `Resources/` and `StreamingAssets/` (always shipped, whether used or not). Exit 1 if anything is flagged. Tested on a fixture project: each planted problem was found, and a texture with a correct Android override was left alone.
 
 ## 4. Fix the biggest category first
 
-Smallest change first, one category at a time, so the next measurement shows what each fix bought.
+**Textures** (usually the winner)
+- Max Size per platform: 2048 for big hero textures, 1024 for props, 512 or less for UI icons on mobile. A 4096 texture is 4× a 2048 one.
+- Compression: ASTC on Android and iOS (6×6 for colour, 4×4 for normals and UI that needs crispness); DXT/BC on desktop. Turn on *Crunch* only where load size matters more than quality.
+- Sprite atlases for UI and 2D, with power-of-two friendly sizes.
+- Delete unused textures: they don't ship unless referenced, but `Resources/` ones always do.
 
-- **glTF/GLB with embedded images** (`gltf-embedded-texture`): glTFast ships them uncompressed,
-  and they have no Texture Importer to fix. Run the checker's `fix:` command, or move the images
-  out; read [references/gltf-textures.md](references/gltf-textures.md) before the first one.
-- **Textures** (`uncompressed-texture`, `texture-max-size`): Compression Normal Quality and a lower
-  Max Size, per platform if needed (Pattern below). An override with an explicit Format ignores
-  Compression, so set that Format to Automatic or a compressed one. For download size on
-  DXT/ETC formats, Use Crunch Compression shrinks the files further at some quality cost.
-- **Audio** (`pcm-audio`): Vorbis for music and ambience, ADPCM for short effects, Force To Mono
-  where stereo adds nothing.
-- **Resources and StreamingAssets**: everything in a `Resources` folder ships whether or not it is
-  loaded; `Assets/StreamingAssets` is copied byte for byte. Move out what nothing uses.
-- **Meshes, animation, lightmaps**: Model Importer Mesh Compression for FBX/OBJ (glTF: reduce the
-  source, `gltf-heavy-geometry`), animation compression on clips, and in the Lighting window a
-  lower Max Lightmap Size and Lightmap Compression when lightmaps top the Textures category.
-- **Scenes**: remove test scenes from the Scene List of the profile you build.
-- **Code and engine size**: when native libraries, `.wasm` or managed DLLs top the list, apply the
-  platform reference's settings; stripping levels and `link.xml` belong to `unity-build-pipeline`.
-- **Packaging**: the platform reference covers player compression, store packaging and the debug
-  folders that must not ship.
-
-## 5. Rebuild, compare, prove
-
-1. Build into an **empty** output folder (a stale folder or a leftover debug folder skews the size).
-2. Rerun `build_report.py` and the checker; the categories you touched must have dropped. Measure
-   the limited file from step 1 again and report before and after as numbers.
-3. Launch the build the way players get it, reach gameplay, and look at the assets you shrank. The
-   platform reference says how (a Web build needs a server). When you cannot run the target, build
-   for your own platform and launch that, and say which one you tested.
-4. For CI, `build_report.py build.log --budget-mb 400` exits 1 over budget, and also when the log
-   has no complete size to compare. It checks the uncompressed total, so check the shipped file
-   separately when the limit is on that file.
-
-## Gotchas
-
-- **Texture settings look fine but the build is still huge** → the textures sit inside `.glb`/`.gltf`
-  models. Run the checker; `references/gltf-textures.md` has the fixes.
-- **Textures in the Build Report are far larger than their `.meta` settings allow** → the Build
-  Profiles window's Asset Import Overrides set Texture Compression to Force Uncompressed (or Force
-  No Crunch). They are a local iteration shortcut the checker cannot see; clear them before a
-  release build
-  ([Build Profiles reference](https://docs.unity3d.com/6000.3/Documentation/Manual/build-profiles-reference.html)).
-- **Running a `.gltf` fix for several models in one folder** → `gltf-transform` names the images it
-  writes after the texture slot (`baseColor_1.png`) and overwrites existing ones, so every model
-  ends up with the last one's textures. The checker's `fix:` line says when to move a model into
-  its own folder first; follow it.
-- **Normal maps look wrong after moving glTF images out** → they came in with sRGB on. Turn sRGB
-  (Color Texture) off for every map except base color, emissive and the specular-glossiness pair.
-- **LZ4HC made the zip smaller and the Steam patch huge** → Steam compresses downloads itself, and
-  Unity's compressed player data spreads small changes across many chunks. On Steam and Android,
-  leave Compression Method on Default; see the platform reference.
-- **The Web build is several times the expected size** → it is a development build, which Unity
-  never compresses.
-- **Addressables content is missing from the Build Report's asset list** → local groups are built
-  as bundles and copied into the player's `StreamingAssets/aa`; the player Build Report does not
-  list the assets inside them. Use the Addressables Build Report window. Current Addressables
-  versions build into `Library/`, so a leftover `Assets/StreamingAssets/aa` is stale and ships
-  anyway; the Addressables changelog recommends deleting it
-  ([changelog](https://docs.unity3d.com/Packages/com.unity.addressables@2.9/changelog/CHANGELOG.html)).
-- **An `uncompressed-texture` warning on a sprite you packed** → a sprite in a Sprite Atlas ships
-  with the atlas's settings; check the atlas instead.
-- **Textures look soft after lowering Max Size** → that texture fills more screen pixels than the
-  limit; give it a higher Max Size and lower something less visible.
-- **The checker reports a `Git LFS pointer` model** → the clone has pointer files; run
-  `git lfs pull` before measuring anything.
-
-## Pattern: texture limits in bulk (Editor script)
-
-Commit first: this changes import settings, and the diff is the review. Place under any `Editor`
-folder. It skips small textures, as the checker does, so pixel art and UI icons keep their settings.
-
+Bulk fix in the Editor:
 ```csharp
+#if UNITY_EDITOR
 using UnityEditor;
-using UnityEngine;
-
-public static class TextureBudget
+public static class TextureLimits
 {
-    const int MaxSize = 2048;
-    const int MinEdgeToCompress = 1024;
-
-    [MenuItem("Tools/Build Size/Compress Large Textures")]
-    static void CompressLargeTextures()
+    [MenuItem("Tools/Limit Android Textures")]
+    public static void Apply()
     {
-        AssetDatabase.StartAssetEditing();   // one reimport pass instead of one per texture
-        try
+        foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Art" }))
         {
-            foreach (string guid in AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets" }))
-            {
-                string path = AssetDatabase.GUIDToAssetPath(guid);
-                if (AssetImporter.GetAtPath(path) is not TextureImporter importer)
-                    continue;   // sub-assets of models (glTFast) have no TextureImporter
-                importer.GetSourceTextureWidthAndHeight(out int width, out int height);
-                if (Mathf.Max(width, height) < MinEdgeToCompress)
-                    continue;
-
-                bool changed = false;
-                if (importer.maxTextureSize > MaxSize) { importer.maxTextureSize = MaxSize; changed = true; }
-                if (importer.textureCompression == TextureImporterCompression.Uncompressed)
-                {
-                    importer.textureCompression = TextureImporterCompression.Compressed;
-                    changed = true;
-                }
-                if (changed)
-                {
-                    importer.SaveAndReimport();
-                    Debug.Log($"Compressed {path}");
-                }
-            }
-        }
-        finally
-        {
-            AssetDatabase.StopAssetEditing();
+            var path = AssetDatabase.GUIDToAssetPath(guid);
+            if (AssetImporter.GetAtPath(path) is not TextureImporter ti) continue;
+            var s = ti.GetPlatformTextureSettings("Android");
+            int limit = path.Contains("/UI/") ? 512 : 1024;
+            if (s.overridden && s.maxTextureSize <= limit) continue;
+            s.overridden = true; s.maxTextureSize = limit; s.format = TextureImporterFormat.ASTC_6x6;
+            ti.SetPlatformTextureSettings(s);
+            ti.SaveAndReimport();
         }
     }
 }
+#endif
 ```
 
-This changes the default settings, which apply to every platform without an override. For one
-platform, use `importer.GetPlatformTextureSettings("Android")`, set `overridden = true`,
-`maxTextureSize` and `textureCompression`, then `importer.SetPlatformTextureSettings(settings)`.
+**Audio**: Vorbis for music and long clips (quality 50–70%), ADPCM for short frequent sounds, *Force To Mono* for anything not stereo by design, 22 kHz for voice. Music: *Streaming* load type. Short SFX: *Decompress On Load* is fine because they're tiny.
 
-## Optional helpers
+**Meshes**: untick Read/Write unless code reads vertices; Mesh Compression Low/Medium; strip unused animation from FBX imports (*Import Animation* off on props); LODs don't save build size but do save memory.
 
-This skill works with files and the Editor log alone. When they are installed, these save steps:
+**Code** (`Scripts`, `Included DLLs`): IL2CPP with *Managed Stripping Level* Low/Medium (test after, see `unity-build-pipeline`), remove unused packages from the manifest, and avoid big libraries for one function.
 
-- **Unity CLI** (`unity`, 1.0 or later; the Unity Hub installs it): builds with a kept log
-  (step 2) and `unity build run` to launch the last build, including a Web build on a local server
-  ([Unity CLI docs](https://docs.unity.com/en-us/unity-cli)).
-- **Unity's official agent skills** ([Unity-Technologies/skills](https://github.com/Unity-Technologies/skills)):
-  `optimize-web` and `optimize-audio` apply Player and audio settings through a live Editor,
-  `project-auditor-fixes` runs Project Auditor. Use them for the Editor-side changes, and keep
-  this skill's measure-and-compare loop around them.
+**Shaders**: shader variants can add tens of MB. Strip unused URP features (Renderer and URP asset settings), and look at *Graphics → Shader Stripping*. A shader variant collection plus logging shows what compiles.
 
-## Resources
+**Fonts**: TextMesh Pro font assets with full Unicode atlases are large; generate atlases with only the characters you use (for Malay/English, ASCII + a few symbols; Chinese needs dynamic fonts or a curated set).
 
-- `scripts/check_unity_build_size.py --help`: the project check. `--json` for tools, `--strict` to
-  fail on warnings.
-- `scripts/build_report.py --help`: Build Report summary; `--top`, `--json`, `--budget-mb`.
-- [references/gltf-textures.md](references/gltf-textures.md): glTFast embedded images, size table,
-  the two fixes, heavy geometry.
-- Unity manual: [Reducing the file size of a build](https://docs.unity.com/en-us/engine/6000.3/manual/building-and-publishing/reducing-filesize),
-  [Reserved folder names](https://docs.unity3d.com/6000.3/Documentation/Manual/SpecialFolders.html),
-  [Include additional files in a build](https://docs.unity3d.com/6000.3/Documentation/Manual/StreamingAssets.html).
+## 5. Rebuild, compare, prove
 
-## Related skills
+Build again, run `build_size.py log --previous`, and check the store file size. Keep a table in the repo (`docs/build-size.md`) of version, AAB/IPA/WebGL size and the biggest category, so growth is noticed when it happens, not at submission.
 
-- `unity-build-pipeline`: build scripts, CI, scripting backend, managed stripping, Addressables setup.
-- `performance-optimization`: runtime memory and frame time.
-- `create-game-assets`: making textures at the right size before import.
-- `steam-publish` / `itch-publish`: uploading the packaged build.
+## Platform notes
+
+- **Android**: AAB, not APK, for Play. Split by texture compression is automatic in AAB. Turn on *Minify* (R8) for Java code. Use Play Asset Delivery for optional levels.
+- **iOS**: App Thinning sends each device only its assets; check sizes in Xcode's App Thinning Size Report, not the archive size.
+- **WebGL**: Brotli compression; *Code Optimization: Disk Size* (Unity 6) or *Size* where offered; strip engine modules you don't use (Package Manager → Built-in: disable Physics 2D, Video, etc.); load big content with Addressables after the first screen. glTF models with embedded PNG/JPG keep their image size; for glTFast imports shrink images before import (`gltf-transform resize`) or extract textures so Unity's compression applies.
+- **Steam / desktop**: size rarely matters, but put content that changes often in separate files from content that doesn't, so patches stay small.
+
+## Gotchas
+
+- `Resources/` is the classic leak: everything in it ships. Prefer direct references or Addressables.
+- An asset referenced by any scene in the build list, or by a ScriptableObject a scene references, ships, even if gameplay never shows it.
+- Development builds include extra code and debug symbols; compare release with release.
+- The Build Report only lists assets from the last build in that log; batch builds with `-logFile` give one clean report per file.
+
+Related: `unity-build-pipeline`, `gltf-transform` (shrink models before import), `blender-game-qa` (`asset_stats.py` texture and triangle budgets before export), `performance-optimization`.

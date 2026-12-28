@@ -28,7 +28,7 @@ Chen's current games: card/party games in the browser (DOM/canvas, `web-2d-game-
 
 **Babylon.js (9.x, Apache-2.0).** Full engine: PBR materials, physics (Havok plugin), spatial audio, GUI, node material editor, Inspector for live debugging, Playground for quick tests. Use the ES module packages (`@babylonjs/core`) so the bundle tree-shakes; the CDN builds are for learning only.
 
-**Godot 4 (MIT).** Scenes made of nodes, signals, GDScript (Python-like) or C#. Exports to desktop, mobile and web. Godot MCP (Coding-Solo/godot-mcp, `claude mcp add godot -- npx @coding-solo/godot-mcp`) lets an agent launch the editor, run the project in debug mode, read its console output, create scenes and add nodes, and fix UID references (4.4+). The full Godot skill set lives in awesome-gamedev-agent-skills (not copied here).
+**Godot 4 (MIT).** Scenes made of nodes, signals, GDScript (Python-like) or C#. Exports to desktop, mobile and web. Godot MCP (Coding-Solo/godot-mcp, `claude mcp add godot -- npx @coding-solo/godot-mcp`) lets an agent launch the editor, run the project in debug mode, read its console output, create scenes and add nodes, and fix UID references (4.4+). This repo has no Godot-specific skills.
 
 **Bevy (Rust, MIT/Apache-2.0).** Data-driven ECS, fast, compiles to WebAssembly. Early stage: a release with breaking API changes about every few months, sparse docs. Agents often write code for an older Bevy: pin the version in `Cargo.toml` and have the agent read that version's examples (`git checkout` the release tag) before writing systems. Turn on its fast-compile setup.
 

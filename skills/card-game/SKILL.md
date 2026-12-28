@@ -1,161 +1,62 @@
 ---
 name: card-game
-description: >
-  Designs card games and deckbuilders in any engine: cards as data with one effect interpreter,
-  deck zones, a trigger stack and seeded shuffles. Use for a Slay the Spire- or Balatro-like or a
-  TCG, or cards that duplicate or streaky shuffles. Pair with the engine skill for card data and
-  hand UI (`godot-resources`, `godot-ui-control`, `unity-scriptableobjects`). Not for grid
-  crawlers (`roguelike`).
+description: Build digital card games (party games like Snorefire and Kitten Boom, deckbuilders, duels) on a rules core that stays correct - cards as data, one zone per card, seeded shuffles, an effect interpreter, a stack so players can respond and cancel, triggers, a full log, and bot simulations that check balance and invariants over thousands of games. Tested TypeScript core included. Use when designing card rules, card effects, turn flow or balance.
 ---
 
 # Card game
 
-Owns the rules engine of a card game: zones, draw, costs, effect resolution, rewards and
-balance math, including the run structure of a roguelike deckbuilder. Engine skills supply the
-data assets and UI.
+## The core idea
 
-## When to use
+Keep the **rules engine** separate from the UI and the network. The engine is a pure state machine: a game state plus actions (`play`, `respond`, `endTurn`) that change it and append to a log. The UI only reads state and sends actions. That gives you replays, undo, bots, online play and tests almost for free.
 
-- The core objects are cards moving between zones: deckbuilder, roguelike deckbuilder,
-  TCG/CCG, solitaire, poker-hand scorer, card battler.
-- Designing costs, draw, rewards, triggers, enemy intents or a scoring formula, or fixing
-  cards that duplicate, vanish or resolve in the wrong order.
+## Files here (TypeScript, tested)
 
-**When not to use:** grid dungeon runs (`roguelike`); board games with matching or pushing
-rules (`puzzle`); an RPG with a small card minigame (start in `rpg`).
+- `engine.ts`: cards as data (`CardDef` with `ops`), zones (deck, hands, discard, stack), seeded deck with reshuffle, `play`, `resolveStack` (others may respond with reaction cards; last in, first out), triggers (`damaged`, `drew`, `played`), `endTurn` with skips, a log, and `cardCount` for the "no card lost" invariant.
+- `rng.ts`: the seeded RNG (same as `procedural-gen`).
+- `cards.test.ts`: `node cards.test.ts`.
 
-## Workflow
+Tested 28 Dec 2026: the same seed dealt the same hands; Poke → Block → Block resolved so the poke landed; a damage trigger fired once; 2,000 four-player bot games all ended, never lost or created a card, and seat win rates came out 26.4 / 24.1 / 25.0 / 24.4% (median 40 turns).
 
-1. **Name the reference game and fix the frame.** Write the numbers down before any card:
-   deck size, hand size, draw per turn, resource per turn, what happens to the hand at end of
-   turn, copy limits. Reference frames are in the table below.
-2. **Model zones and cards as data.** Every card instance has a unique id and lives in exactly
-   one zone. Card text maps to a list of ops for one interpreter (Pattern 1).
-3. **Pick the resolution model:** a stack (last in resolves first, for response-heavy TCGs) or
-   a queue (first in first, simpler for PvE deckbuilders). Write the order for simultaneous
-   triggers (active player first, then by timestamp).
-4. **Write a power budget** for one resource and price every card against it (below).
-5. **Build the reward loop** (deckbuilders): after each fight offer 3 cards, pick 1 or skip,
-   with rarity weighted by act; give removal at shops or events.
-6. **Check it.** Write and run these as tests and report the results:
-   - 10,000 random legal turns with a bot: after every action each card id appears in exactly
-     one zone and the total count never changes;
-   - shuffle uniformity: shuffle a 4-card deck 24,000 times; each of the 24 orders should
-     land near 1,000 (a chi-square statistic above about 41.6 at 23 degrees of freedom means
-     bias, p < 0.01);
-   - same seed and same inputs replay to the same final state hash;
-   - a trigger loop (A draws when B is drawn, B when A) stops at the depth cap with a log line;
-   - a greedy bot plays the starter deck for 1,000 turns; print damage and block per turn and
-     size the first enemies from it (about 3-4 turns of starter damage is a common start).
+## Rules that keep a card game correct
 
-## Reference frames
+**One zone per card.** Every card instance has a `uid` and is in exactly one array (deck, a hand, discard, stack, in play). Moving a card is remove-then-push. Test the total after every action.
 
-| Game | Deck | Hand and draw | Resource | End of turn |
-|------|------|---------------|----------|-------------|
-| Slay the Spire | 10-card starter (Ironclad: 5 Strike, 4 Defend, Bash) | draw 5 | 3 energy | discard hand |
-| Balatro | 52 playing cards | hand size 8, play up to 5 | 4 hands, 3 discards per blind | redraw to 8 |
-| Hearthstone | 30 cards | hand cap 10, extra draws are destroyed | mana 1 to 10, +1 per turn | keep hand |
-| Magic: the Gathering | 60+ constructed, 40+ limited, max 4 copies | 7-card opening hand, draw 1 | lands | discard to 7 |
+**Cards are data, effects are a small set of ops.** `{ op: "damage", who: "target", n: 1 }` instead of a function per card. Ten to fifteen ops (draw, discard, damage, heal, peek, steal, swap hands, counter, skip, extra turn, shuffle back) cover most party games. New cards are new data; new *ops* are a deliberate rules change. Card text is generated from or checked against the ops so the text can't lie.
 
-Balatro's run is 8 antes of three blinds (small 1x, big 1.5x, boss mostly 2x the ante's base
-score). Slay the Spire's enemies show their next action (intent), which is what makes a PvE
-card game a planning puzzle rather than a guess. Copy the idea, never the cards.
+**A stack for responses.** When a card is played it goes on the stack, then every other player in order gets a chance to respond. A response goes on top. When everyone passes in a row, resolve top-down. A cancel card marks the item below it as cancelled; a cancel of a cancel lets the original through. This one structure handles cancel chains, interrupts and counters without special cases.
 
-## Power budget and deck math
+**Triggers subscribe to events.** "When you take damage, draw a card" is a trigger listening to `damaged`. Fire triggers from one place, in a fixed order (current player first, then turn order), and guard against loops (a trigger that causes its own event: cap the depth).
 
-- **Budget per resource.** Pick a baseline and price everything against it. Slay the Spire's
-  starters set 1 energy = 6 damage (Strike) or 5 block (Defend), and an upgrade adds about
-  half again (Strike+ deals 9). Rares may exceed the budget; zero-cost cards need a drawback
-  or a small effect.
-- **Every added card dilutes the deck.** The chance a specific single card is in a 5-card
-  hand is 5/deck size: 50% in a 10-card deck, 33% at 15, 25% at 20. That is why skipping a
-  reward or removing a Strike is often the strongest pick, and why removal belongs in the
-  reward economy.
-- **Copies in constructed.** A 4-of in a 60-card deck is in the opening 7 about 40% of the
-  time and in the first 10 cards about 53% (hypergeometric). Use the same formula to tune
-  any draw consistency.
-- **Cycle time** is deck size / draw per turn: a 10-card deck drawing 5 sees every card every
-  2 turns. Draw and deck thinning shorten it; that is where infinite combos come from.
-- **Scoring pipelines** (Balatro-style): fix the order and write it down, for example base
-  chips, then added chips, then added mult, then multiplying mult, applied left to right in
-  slot order. Additive and multiplicative stages in the wrong order change scores by orders
-  of magnitude.
+**Hidden information belongs to the server.** For online play, clients get only their own hand and public counts. Peek effects send the peeked cards only to that player. The seeded deck order must never reach clients.
 
-## Pattern 1: zones, draw and play
+**Log everything.** Each action and its result as a line (or event object). Replays, bug reports and "why did I lose?" screens all come from the log.
 
-```python
-# Pseudocode. One zone per card instance; moving = remove from one list, append to another.
-def draw(player, n):
-    for _ in range(n):
-        if not player.draw_pile:
-            if not player.discard:
-                return on_empty_draw(player)    # deck-out loss, fatigue, or simply stop
-            player.draw_pile = player.discard; player.discard = []
-            shuffle(player.draw_pile, player.rng)            # seeded Fisher-Yates (refs §6)
-        card = player.draw_pile.pop()
-        if len(player.hand) >= HAND_CAP:
-            move(card, to=player.discard); log("burned", card)   # define overdraw explicitly
-        else:
-            player.hand.append(card)
+## Turn flow
 
-def play(card, player, targets):
-    if player.energy < cost(card) or not legal(card, targets):
-        return False                                         # nothing changed yet
-    player.energy -= cost(card)
-    move(card, frm=player.hand, to=player.limbo)             # in play while resolving
-    for op in card.ops:
-        push_effect(op, Ctx(player, card, targets))
-    resolve_stack()                                          # refs §2
-    move(card, frm=player.limbo, to=destination(card))       # discard, exhaust, board
-    return True
-```
+1. Start of turn: draw, triggers ("at the start of your turn…").
+2. Main phase: play cards (each resolves through the stack).
+3. End of turn: hand limit, triggers, pass to the next living player (skips handled in `endTurn`).
+Put phase names in the state so the UI can show them and tests can assert them.
 
-Holding the card in a "limbo" zone while it resolves keeps a draw effect from reshuffling the
-card that is being played back into the draw pile.
+## Balance with numbers
+
+- **Deck maths**: with `k` copies of a card in a deck of `N`, the chance it's in an opening hand of `h` is `1 − C(N−k, h) / C(N, h)`. For a party game, the key cards (defence, the big threat) should show up in about 60–80% of opening hands.
+- **Power budget**: give each op a cost (damage 1 = 1 point, draw 1 = 0.8, cancel = 1.5…) and keep cards of the same rarity within a band. It's a starting point; simulations correct it.
+- **Simulate**: bots that play randomly find rule bugs and seat bias; bots with a simple strategy (always defend when attacked) find dominant cards. Track: win rate per seat (first player advantage), game length, how often each card is played and how often its player wins (a card with a much higher win rate is overpowered), games that never end.
+- Party games: target 10–20 minutes, a player out early should not wait long (keep elimination late, or give out players something to do).
+
+## UI notes for card games
+
+- Show what a card will do before it's committed (highlight targets, preview damage), and let the player cancel a targeting choice.
+- Animate every zone move (deck → hand, hand → stack → discard) so players can follow; 150–300 ms each, faster when many happen (`web-2d-game-motion`, `game-feel`).
+- Show the stack while responses are open ("B can respond: 3 s"), with a timer online.
+- Readable at phone size: card name and one line of text, full text on long-press.
 
 ## Gotchas
 
-- **A card in two zones, or gone** → move done as add-then-remove, or removing by value when two
-  copies exist. Give every instance an id and assert the invariant after each action.
-- **Draw effect shuffles the played card back in** → the card went to discard before its
-  effects resolved. Resolve from a limbo zone (Pattern 1).
-- **Triggers loop forever** → A triggers B triggers A. Cap resolution depth (for example 100
-  pushes per action), stop with a log line, and add a test for the known loop.
-- **Order changes between runs** → triggers collected from a hash map or unordered set. Sort
-  by a fixed key (controller, then timestamp) before pushing.
-- **Biased shuffle** → sort with a random comparator, or swap with any index instead of
-  `0..i`. Use Fisher-Yates with an inclusive upper bound and check the engine's range
-  convention (refs §6).
-- **Replays and undo drift** → shuffle uses the engine's global RNG, which particles and AI
-  also consume. Give the deck its own seeded generator and save its state.
-- **"The shuffle is streaky"** → players misread true randomness. A shuffled deck is already a
-  bag randomiser; resist hidden pity rules in deck draws, and add visible tools instead
-  (scry, mulligan, retain).
-- **Cancelled targeting leaves the board half-changed** → paid before validating. Validate
-  cost and targets first, then commit (Pattern 1).
-- **Starter deck dies to the first fight or trivialises act 1** → enemy HP set by feel. Size it
-  from the bot's measured damage per turn (Workflow step 6).
+- Shuffle with the game's seeded RNG; `array.sort(() => Math.random() - 0.5)` is biased and unreproducible.
+- Reshuffling the discard into the deck must not include cards still on the stack.
+- "Choose a card" effects need a rule for an empty hand.
+- Simultaneous effects (damage to everyone) need an order; pick turn order and write it in the rules.
 
-## References
-
-- `references/effect-resolution.md`: read when writing the op interpreter, the stack or queue,
-  triggers and keywords, targeting and fizzle rules, deckbuilder versus constructed structure,
-  shuffle code and per-engine RNG calls, or cost curves.
-
-Related: `godot-resources` or `unity-scriptableobjects` (card data assets), `game-ui-ux` with
-`godot-ui-control` (hand layout, drag and targeting UI), `save-systems` (run and collection
-saves), `game-ai` (opponent choice), `game-feel` (card hover, play and hit feedback).
-
-## Version notes
-
-Last verified: 2026-11-11.
-
-- Slay the Spire Ironclad starter deck and 2-turn cycle time:
-  https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Ironclad and
-  https://sts2.untapped.gg/en/articles/core-deckbuilding-concepts-in-slay-the-spire
-  (the same 10-card starter in the first game and in Slay the Spire 2).
-- Balatro blinds and antes: https://balatrowiki.org/w/Blinds_and_Antes.
-- Hearthstone hand cap and overdraw: https://hearthstone.wiki.gg/wiki/Hand.
-- Magic deck limits: Comprehensive Rules section 100.2 (https://magic.wizards.com/en/rules).
-- Hypergeometric figures computed with `math.comb` (60 cards, 4 copies: 39.9% in 7, 52.8% in 10).
-- Per-engine RNG calls in the reference were checked for Godot 4.7, Unity 6.3 and Phaser 4.
+Related: `procedural-gen` (seeded RNG, weighted tables), `save-systems` (save the log or the state), `game-ui-ux`, `game-feel`, `ai-behavior-trees-utility-ai` (smarter bots), `game-verification-harness`.

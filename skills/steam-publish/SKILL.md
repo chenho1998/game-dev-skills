@@ -1,258 +1,103 @@
 ---
 name: steam-publish
-description: >
-  Publishes or updates a game on Steam with Steamworks and SteamPipe: depots, app_build .vdf
-  scripts, steamcmd uploads, beta branches, SetLive, store review and Coming Soon. Use for
-  steamcmd, ContentBuilder, "Failed to get application info", Steam Deck Verified or "ship it on
-  Steam". Not for itch.io (`itch-publish`) or Steamworks SDK calls in game code.
+description: Ship a game on Steam with SteamPipe - what the owner sets up in Steamworks, app and depot build scripts, what not to upload, uploading with steamcmd to a beta branch, testing, promoting to default, CI with a dedicated build account, store page and release checklist, and check_steam_build.py to check scripts and content before uploading. Use when preparing a Steam build, automating uploads, or a build on Steam is missing files.
 ---
 
-# Steam Publish (Steamworks + SteamPipe)
+# Steam publishing
 
-Take a finished build to a live Steam store page. Two tracks run in parallel and both must be
-approved before release: the **store page** (presence) and the **build** (SteamPipe upload plus
-the Game Build checklist). The agent writes and checks the build scripts and drives steamcmd;
-the partner-site steps are the user's, so ask for them and for the IDs they produce. Deep
-build-script, CI and troubleshooting detail lives in `references/steampipe-build-scripts.md`.
-Fees, waiting periods and review times are in Version notes at the end.
+## One-time setup (the account owner does these)
 
-## When to use
+These involve money, legal agreements and account security, so they're the owner's job, not an agent's:
+1. Steamworks partner account, tax and bank forms, and the app credit (a fee per game).
+2. The app's **App ID** and **depots** (Steamworks → App Admin → SteamPipe → Depots). Usually one depot per OS: App ID + 1 for Windows, + 2 for macOS, + 3 for Linux.
+3. Launch options (Installation → General): the executable path per OS, as it sits inside the depot (`TapauRun.exe`).
+4. A **build account**: its own Steam login, given only the permissions needed to upload builds and set them live on branches, guarded by Steam Guard, and used by scripts and CI. Never the owner's main account.
+5. Download the Steamworks SDK; uploads run from `sdk/tools/ContentBuilder`.
 
-- Setting up a Steam app, configuring depots and packages, writing `app_build_*.vdf` /
-  `depot_build_*.vdf`, uploading with steamcmd, managing beta branches, getting through store
-  and build review, and releasing or updating a Steam title.
-- Project signals: `steam_appid.txt`, a Steamworks SDK `tools/ContentBuilder/` folder,
-  `*.vdf` build scripts, steamcmd in CI.
+## Build scripts
 
-**Not for:** itch.io (use `itch-publish`); pricing strategy, tax or legal advice (point the
-user at the Steamworks docs and their own advisers).
-
-**Steamworks SDK integration is out of scope.** For `SteamAPI_Init`, achievements, stats,
-Steam Input, overlay, Cloud, lobbies or networking in game code, read Valve's
-[Steamworks API overview](https://partner.steamgames.com/doc/sdk/api) and use the engine's
-binding: [GodotSteam](https://godotsteam.com/) for Godot,
-[Steamworks.NET](https://steamworks.github.io/) or Facepunch.Steamworks for Unity and C#, or
-Unreal's Online Subsystem Steam plugin. This skill only uses the SDK's `tools/ContentBuilder`.
-
-## One-time setup (the user does these)
-
-1. **Partner account and Steam Direct fee.** Ask the user to finish onboarding (legal identity,
-   bank, tax) and pay the per-app fee, then report the **App ID**. Tax verification and, for a
-   first few titles, a waiting period between paying and releasing both run in calendar time,
-   so the fee should be paid well before the launch date (numbers in Version notes).
-2. **A dedicated build account.** Ask the user to create a separate Steam account in the
-   partner group with only **Edit App Metadata** and **Publish App Changes To Steam**. Posting
-   Coming Soon and releasing also need **Manage pricing and discounts**, which the build account
-   can do without. After release, setting a build live on `default` sends a confirmation to the
-   account's Steam Mobile Authenticator or phone, so the account that does it needs one.
-3. **Steamworks SDK** on the upload machine. Only `tools/ContentBuilder/` is used: `builder*/`
-   holds steamcmd per OS, `content/` the files players get, `scripts/` the `.vdf` files,
-   `output/` logs and the chunk cache.
-
-Never commit the account password or steamcmd's `config.vdf` login token. The reference has
-the supported CI token workflow.
-
-## Workflow
-
-1. **Configure the app in App Admin.** Ask the user to do this and report the depot IDs:
-   - *Installation*: one launch option per OS. A sub-folder exe goes in the Executable field
-     with no leading slash or dot. On macOS point at `Game.app`, not the binary inside it
-     (see Gotchas).
-   - *Depots*: one depot per bucket of files ("Base Content", "Windows Content"). Leave *[All
-     languages]* / *[All OSes]* unless the depot really is OS- or language-specific.
-   - *Associated Packages & DLC*: add every depot to the **Developer Comp** package and to the
-     store package, or nobody (including the developer) owns the content.
-   - **Publish** the configuration. Unpublished config is the most common upload failure.
-2. **Store page track.** Ask the user to fill assets, description, tags, trailer and system
-   requirements, then complete the **Content Survey** (general content, mature content,
-   generative AI) before submitting. Then **Mark as ready for review**. Approval does not
-   publish the page: someone must click **Post as Coming Soon**, and the minimum Coming Soon
-   period only runs while the page is public.
-3. **Write the build scripts.** One depot: the minimal `app_build` below. Several depots or
-   platforms: one `depot_build_<DepotID>.vdf` per depot (reference, section 1).
-4. **Check the scripts** with `scripts/check_steam_build.py` and fix every ERROR. Then do a
-   first run with `"Preview" "1"`, which writes logs and a manifest and uploads nothing.
-5. **Upload.** Remove `Preview`, run steamcmd with the build account (Pattern 3). It chunks
-   files at about 1 MB, uploads only new chunks and registers a global **BuildID**.
-6. **Set the build live on a beta branch first.** Either `"SetLive" "<beta>"` in the script or,
-   on `https://partner.steamgames.com/apps/builds/<AppID>`, **Preview Change** then **Set Build
-   Live Now**. Ask the user to install that branch and report that it launches on every OS the
-   store page lists. Then promote it to `default` by hand: `default` cannot be set from a script.
-7. **Build review.** Store presence must be submitted first. Valve reviews the build that is
-   live on `default`: near-final, launching on every listed OS, with every feature the store
-   page claims. Ask the user to complete the Game Build checklist and **Mark as ready for
-   review**. One item needs someone to launch the game with Steam's **Play** button and play
-   for at least five minutes, within the past 7 days or since the last build if that is older.
-   Review happens once; later updates are not re-reviewed.
-8. **Release.** Titles never release themselves. When both tracks are approved and Coming Soon
-   has run its time, the user clicks **Release App**, **Publish Now**, then **Release Now**.
-9. **Updates later:** upload, set live on a beta, test, promote to `default`.
-
-## Patterns
-
-### 1. Minimal app build script: `app_build_1000.vdf` in ContentBuilder's scripts folder
-
-```text
-// AppID 1000 with one depot (1001): upload everything under ../content recursively.
-// VDF is Valve KeyValues: "key" "value", braces for nesting. Adjust IDs to your app.
+`ContentBuilder/scripts/app_build_1234560.vdf`:
+```
 "AppBuild"
 {
-    "AppID"       "1000"                 // your App ID
-    "Desc"        "1.0.0 launch build"   // internal only; shown in Your Builds
-
-    "ContentRoot" "..\content\"          // root of files to upload (relative to this file)
-    "BuildOutput" "..\output\"           // logs + chunk cache
-
-    "Depots"
-    {
-        "1001"                           // your Depot ID
-        {
-            "FileMapping"
-            {
-                "LocalPath"  "*"         // all files from ContentRoot
-                "DepotPath"  "."         // mapped to the depot root
-                "recursive"  "1"         // include subfolders
-            }
-        }
-    }
+	"AppID" "1234560"
+	"Desc" "Tapau Run 0.4.0 build 57"      // shows in the Steamworks build list
+	"BuildOutput" "..\output\"
+	"ContentRoot" "..\content\"
+	"SetLive" "beta"                        // a branch you made in Steamworks; never "default"
+	"Depots"
+	{
+		"1234561"                            // Windows depot
+		{
+			"FileMapping" { "LocalPath" "windows\*" "DepotPath" "." "recursive" "1" }
+			"FileExclusion" "*.pdb"
+			"FileExclusion" "*_DoNotShip*"
+			"FileExclusion" ".DS_Store"
+		}
+		"1234563"                            // Linux depot
+		{
+			"FileMapping" { "LocalPath" "linux\*" "DepotPath" "." "recursive" "1" }
+		}
+	}
 }
 ```
+- Put each platform's build in its own folder under `content/`.
+- `FileExclusion` for debug symbols (`*.pdb`, `.dSYM`), Unity's `*_BurstDebugInformation_DoNotShip` and `*_BackUpThisFolder_ButDontShipItWithYourGame` folders, OS junk, and anything with keys or passwords.
+- `Desc` with the game version and build number makes the Steamworks build list readable.
+- Larger games can move each depot into its own `depot_build_<id>.vdf` and reference it: `"1234561" "depot_build_1234561.vdf"`.
 
-Two optional top-level keys: `"Preview" "1"` (dry run: logs and manifest only) and
-`"SetLive" "beta-qa"` (set live on that beta branch after a successful build; never `default`).
-
-### 2. Check the build scripts (read-only, no login)
+## Check before uploading
 
 ```bash
-# Paths are relative to this skill directory. Python 3.10+, standard library only.
-python scripts/check_steam_build.py tools/ContentBuilder/scripts/app_build_1000.vdf
-python scripts/check_steam_build.py app_build_1000.vdf --json --strict   # CI gate
+python check_steam_build.py scripts/app_build_1234560.vdf --platform windows
 ```
+Parses the scripts (including separate depot scripts), resolves every FileMapping against the content folder, and reports file count, size and largest files per depot, files that usually shouldn't ship, whether an executable exists for the platform, depot ids that don't follow the app id, `SetLive "default"`, `Preview "1"` and missing paths. No login and no network. Exit 1 on problems.
 
-```text
-ERROR depot_build_1002.vdf:7: LocalPath "bin\*" matches no files under ../content
-  fix: LocalPath is relative to the content root; check the folder names, ...
-Depots:
-  1001 [depot_build_1001.vdf]: 412 files, 1.8 GiB, 3 excluded, from ../content
-Summary: 1 errors, 0 warnings in 3 files checked
+Tested 28 Dec 2026 on a fixture Unity Windows build: it found the `.exe`, applied the `*.pdb` exclusion, flagged a `.DS_Store` and Unity's Burst `DoNotShip` folder until they were excluded, then passed; `SetLive "default"` and a Linux depot with no Linux executable were flagged; a broken script exited 2. (Testing caught a real parser bug: Valve's scripts write paths like `"..\output\"`, where the backslash is not an escape.)
+
+## Upload
+
+```bash
+cd sdk/tools/ContentBuilder
+builder/steamcmd.exe +login "$STEAM_BUILD_USER" +run_app_build ../scripts/app_build_1234560.vdf +quit      # Windows
+builder_linux/steamcmd.sh +login "$STEAM_BUILD_USER" +run_app_build "$(pwd)/scripts/app_build_1234560.vdf" +quit
 ```
+- The first login asks for the password and a Steam Guard code; steamcmd then caches the login (`config/config.vdf`). That file is a credential: never commit it, and treat it as a secret in CI.
+- Set `"Preview" "1"` for a dry run that lists files without uploading.
+- SteamPipe uploads only changed chunks. Keep files stable between builds (don't rename or repack everything) so players' patches stay small.
 
-Exit 0 = no errors, 1 = errors (or warnings with `--strict`), 2 = file missing or not an
-AppBuild script. It resolves `ContentRoot` and `LocalPath` the way SteamPipe documents and
-reports, per depot, the files and bytes that would upload. Errors: unparseable VDF, bad or
-missing AppID/DepotID, no or duplicate depots, missing depot script, ContentRoot or
-InstallScript, a LocalPath that matches nothing or names a bare folder, a depot with zero
-files. Warnings: `SetLive` without `Preview` (louder for `default`), missing `Desc`, `Local`
-builds, BuildOutput inside ContentRoot, misspelled keys. Read the per-depot count and size: a
-depot far smaller than the build folder usually means a wrong mapping. It never logs in or
-uploads; `--help` lists every check.
+## Test, then go live
 
-### 3. Upload the build
+1. Upload to the `beta` branch (password-protected in Steamworks → Builds).
+2. On a clean machine or account: opt into the branch, install, launch from Steam, play the first minutes, check Steam overlay, achievements and cloud saves if used.
+3. Promote: in Steamworks → Builds, set the tested build live on `default`, then publish. Steam doesn't let build scripts set the default branch live, which keeps an automated upload from reaching every player.
+4. Keep the previous build's number in the release notes so you can roll back by setting it live again.
 
-```bat
-REM Windows, from the SDK root. Use the build account, not an admin login.
-tools\ContentBuilder\builder\steamcmd.exe ^
-  +login <build_account> ^
-  +run_app_build ..\scripts\app_build_1000.vdf ^
-  +quit
-```
+## CI
 
-On Linux and macOS use `builder_linux/steamcmd.sh` or `builder_osx/steamcmd.sh` (reference,
-section 2). The first login is interactive: the user types the password and Steam Guard code
-at steamcmd's prompts. Keep passwords out of command-line arguments, where shell history,
-process lists and CI logs expose them. Later and CI runs reuse the saved login token
-(reference, section 4).
+- A runner (self-hosted is easiest, since Steam Guard must be cached) with the SDK, the build account's cached `config.vdf`, and the username in a secret.
+- Steps: build the game (`unity-build-pipeline`), copy into `content/<platform>`, update `Desc` with the version and commit hash, run `check_steam_build.py`, then `steamcmd +run_app_build` to the beta branch. Going live stays a person's click.
+- The `game-ci/steam-deploy` GitHub Action wraps this; it needs the cached `config.vdf` contents as a secret.
 
-## Verify
+## Steamworks API in the game
 
-Run these yourself and report the result:
+- Unity: Steamworks.NET or Facepunch.Steamworks; web/Electron: steamworks.js. Initialise early; if Steam isn't running, restart through Steam (`SteamAPI_RestartAppIfNecessary`) in release builds.
+- `steam_appid.txt` (with the App ID) next to the executable only for local testing; don't ship it.
+- Achievements and stats are defined in Steamworks first, then set from code; test them on the beta branch.
+- Steam Cloud: set the save path in Steamworks (Auto-Cloud) and keep the versioned, backed-up save rules from `save-systems`.
 
-1. `python scripts/check_steam_build.py <app_build.vdf> --strict` exits 0, and each depot's file
-   count and size match the build folder.
-2. The `Preview` run's console ends with `Successfully finished AppID <id> build preview`, and
-   the manifest in `BuildOutput` lists the expected files. On the real upload, the same line
-   must report a BuildID instead of `preview`; if it still says `preview`, `Preview` is still
-   `1` and nothing was uploaded.
-3. On failure, read the `*.log` files in `BuildOutput`, not just the console, and match the
-   error to the troubleshooting table in the reference.
-4. Ask the user to confirm the BuildID appears on the Builds page, is live on the intended
-   branch, and launches from that branch on every listed OS.
+## Store and release checklist
+
+- Store page: capsule images in every required size, 5+ screenshots, a trailer (`remotion-trailers`), short description that says what the player does, tags, content survey, system requirements.
+- "Coming soon" page early to collect wishlists; Steam requires the page to be visible for a period before release, and review of the page and the build before launch: check the current rules and timelines in Steamworks docs before planning a date.
+- Release: build approved, price set, launch discount decided, release time, and a day-one patch plan.
+- Steam Deck: test controller input and text size (`game-ui-ux`); request Deck verification.
 
 ## Gotchas
 
-- **`default` cannot be set live from a script.** `SetLive` works only for beta branches; the
-  customer build is promoted by hand on the Builds page.
-- **Store page before build.** The build cannot be submitted for review until store presence
-  is submitted, and both must pass.
-- **Coming Soon clock never started.** An approved page stays hidden until someone clicks
-  **Post as Coming Soon**; the minimum period counts only public days.
-- **Approved titles never auto-release.** A person clicks **Release App** at the chosen time.
-- **Generative AI left out of the Content Survey.** Content made with AI that ships to players
-  (art, audio, text, localization) is *pre-generated*; content made while the game runs is
-  *live-generated* and also needs a description of the guardrails against illegal output. AI
-  tools used only to work faster need no entry. Some answers cannot be edited after approval
-  without Steam Support.
-- **Build rejected for missing features.** Every feature ticked on the store's Basic Info tab
-  and every listed OS must work in the reviewed build; untick features that are not done.
-- **Mac or Linux installs no files.** The OS depots are not in the package. Add every depot on
-  *Associated Packages & DLC*.
-- **"Failed to get application info".** Wrong App ID, the account does not own the app, or the
-  App Admin config was never **Published**.
-- **`status = 6` on build.** The build account lacks permission for the App ID, or
-  `ContentRoot`/`LocalPath` points at an empty or wrong folder.
-- **macOS game launches as Intel on Apple Silicon.** A launch option pointing at
-  `Game.app/Contents/MacOS/Game` runs with the Steam client's architecture; pointing at
-  `Game.app` lets macOS pick the best architecture in the bundle.
-- **Security change right before launch.** Changing the build account's email or phone blocks
-  it from setting builds live on a released app for a few days (Version notes).
-- **Private beta leaked.** Set the branch password before setting a build live on it; a branch
-  without one is visible to every owner under *Game Versions & Betas*.
-- **"Unknown" on Steam Deck or Steam Machine.** Hardware compatibility is a separate review that
-  needs a finished build review and never blocks release. Checklist in the reference.
-- **Committed login token.** `config.vdf` and the account password are secrets. A leaked token
-  means re-securing the account.
+- Launch option paths are case-sensitive on Linux and macOS.
+- Uploading the Unity `_Data` folder without the `.exe` (or the reverse) gives "missing executable" for players: the checker's executable test catches the first.
+- A depot not added to the package (Steamworks → Packages) uploads fine but players never get it.
+- Builds on a branch with no password are visible to anyone who knows the branch name.
 
-## References
-
-- Read `references/steampipe-build-scripts.md` when the app has several depots or platforms,
-  needs `FileExclusion`/`FileProperties`, uses beta branches, uploads from CI, targets Steam
-  Deck Verified, or a build fails.
-- `scripts/check_steam_build.py`: run before every upload (Pattern 2); `--help` for all checks.
-
-## Related skills
-
-- `itch-publish`: the same game on itch.io with butler, often shipped alongside Steam.
-- `game-jam` / `prototype-fast`: earlier stages of the same project.
-
-## Version notes
-
-Last verified: 2026-11-30. Steam changes these; recheck the linked pages before quoting them.
-
-- **Steam Direct fee:** USD 100 (or local equivalent) per app, not refundable, recouped after
-  the product reaches USD 1,000 Adjusted Gross Revenue, payable by any Steam payment method
-  except Steam Wallet funds.
-- **Tax verification:** Valve's pages give 2 to 7 business days (Onboarding FAQ) and up to 30
-  days (Onboarding), with possible requests for more documents; tax details are locked while it
-  runs.
-- **First few titles:** 21 days between paying the app fee and releasing that game.
-- **Coming Soon:** a new product must be public as Coming Soon for at least 2 weeks before
-  release.
-- **Reviews:** the store presence review typically takes 3 to 5 business days (Release
-  Process; Onboarding says 1 to 5 days for store page and build review); Valve asks for at
-  least 7 business days before the date you need.
-- **Build account security change:** 3-day wait before it can set a build live on a released
-  app. Setting live on a released app is confirmed by Steam Mobile Authenticator or SMS.
-- **Steam Deck / Steam Machine review:** results publish automatically after about a week
-  unless a fixing build is uploaded first.
-- **macOS launch:** the Steam client process is x86_64, so direct binary launches run as
-  x86_64 on Apple Silicon.
-- Sources: [Steam Direct Fee](https://partner.steamgames.com/doc/gettingstarted/appfee),
-  [Onboarding](https://partner.steamgames.com/doc/gettingstarted/onboarding),
-  [Onboarding FAQ](https://partner.steamgames.com/doc/gettingstarted/faq),
-  [Coming Soon](https://partner.steamgames.com/doc/store/coming_soon),
-  [Review Process](https://partner.steamgames.com/doc/store/review_process),
-  [Release Process](https://partner.steamgames.com/doc/store/releasing),
-  [Content Survey](https://partner.steamgames.com/doc/gettingstarted/contentsurvey),
-  [Uploading to Steam](https://partner.steamgames.com/doc/sdk/uploading),
-  [Branches](https://partner.steamgames.com/doc/store/application/branches),
-  [Steam Deck and Steam Machine Compatibility Review](https://partner.steamgames.com/doc/steamhardware/compat).
+Related: `unity-build-pipeline`, `unity-build-size`, `itch-publish`, `save-systems`, `game-launch-playbook`, `remotion-trailers`.

@@ -2,17 +2,13 @@
 
 This file lists where every skill in this repo comes from and under which terms. Checked 28 Dec 2026.
 
-The repo's own [LICENSE](LICENSE) (MIT, © 2026 Chen Ho) covers everything written for this repo, including all skills in section 2. It does not replace the licences of the folders in section 1: each keeps its upstream licence.
+The repo's own [LICENSE](LICENSE) (MIT, © 2026 Chen Ho) covers every skill in this repo.
 
-## 1. Copied unchanged (their licence applies, and travels with the folder)
+## 1. Copied unchanged
 
-Each of these folders contains its upstream `LICENSE` and `NOTICE`, so the licence stays attached if you copy a single skill into another project. Do not remove those files.
+None. Skills that were once copied from other repos (16 from EL4CTEO/blender-skills, 24 from gamedev-skills/awesome-gamedev-agent-skills) were replaced on 28 Dec 2026 by skills written from scratch; see section 2. Older commits in this repo's git history still contain those copies, under their original licences (MIT and Apache-2.0).
 
-| Skills | Upstream | Licence | Copyright |
-|---|---|---|---|
-| unity-csharp-scripting, unity-input-system, unity-physics, unity-navmesh, unity-scriptableobjects, unity-build-pipeline, unity-build-size, unity-animation, game-feel, audio-design, save-systems, game-ui-ux, performance-optimization, ai-behavior-trees-utility-ai, game-ai, procedural-gen, create-game-assets, card-game, web-game-playtest, steam-publish, itch-publish, prototype-fast, game-docs, game-loop | [gamedev-skills/awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) | Apache-2.0 (with NOTICE) | © 2026 Abhishek Barali and contributors |
-
-Repo-level copy: `third_party/awesome-gamedev-agent-skills/`.
+The only third-party file kept is `third_party/pstack/LICENSE` (MIT), for the skills adapted from pstack.
 
 ## 2. Written for this repo from public sources (our own words and code, MIT © Chen Ho)
 
@@ -37,6 +33,7 @@ These skills summarise documentation and posts in new wording, with original cod
 | motion-react, animejs, konva-canvas, lottie-web, gifenc-share-gifs, web-2d-game-motion | motion, anime.js, Konva, lottie-web, gifenc | MIT | |
 | remotion-trailers | Remotion docs and remotion-dev/skills | Remotion licence (tool); skills repo shows no licence | rules re-stated in our own words; using Remotion itself needs a company licence above 3 people |
 | game-engineering-rigor, game-perf-measurement, game-verification-harness | pstack by Lauren Tan, in cursor/plugins | MIT | licence copy in `third_party/pstack/` |
+| unity-csharp-scripting, unity-input-system, unity-physics, unity-navmesh, unity-scriptableobjects, unity-build-pipeline, unity-build-size, unity-animation, game-feel, audio-design, save-systems, game-ui-ux, performance-optimization, ai-behavior-trees-utility-ai, game-ai, procedural-gen, create-game-assets, card-game, web-game-playtest, steam-publish, itch-publish, prototype-fast, game-docs, game-loop | Unity, Web Audio, Playwright, SteamPipe and itch.io/butler documentation (facts only); topic list from reviewing gamedev-skills/awesome-gamedev-agent-skills | awesome-gamedev: Apache-2.0 | written from scratch 28 Dec 2026 to replace 24 copied skills; only the skill names and topics were kept, no text or code |
 | blender-headless, blender-game-qa, blender-export-check, blender-uv-pbr-baking, blender-procedural-kits; `anim_check.py` in character-rigging-retargeting | Blender Python API (facts only); ideas from reviewing EL4CTEO/blender-skills | EL4CTEO: MIT | written from scratch 28 Dec 2026 to replace 16 skills that had been copied from EL4CTEO; no text or code from it |
 | blender-ai-modeling | X article by @ditherxyz, "Claude + Blender: The Full 3D Guide" (Dec 2026) | no licence (all rights reserved) | ideas only; rules, prompts, example model, `build.py` and `gap_check.py` are original (rewritten 28 Dec 2026) |
 | agent-3d-studio | X article by @m4lkxx, "3D Motion Studio" (Dec 2026); Anthropic's Opus 5.6 prompting guide | no licence / Anthropic docs | ideas only, wording and `frame_checks.py` original; one short tested phrase from Anthropic's guide is quoted as such |

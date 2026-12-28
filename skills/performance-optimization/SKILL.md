@@ -1,218 +1,92 @@
 ---
 name: performance-optimization
-description: >
-  Finds and fixes game frame-rate problems by measurement in Godot, Unity, Unreal or Roblox: CPU-
-  vs GPU-bound, then the biggest fix (draw calls, pooling, GC spikes). Use for low FPS, stutter, a
-  first-use hitch, or requests to optimize or profile. Not for build size (`unity-build-size`),
-  physics jitter (`physics-tuning`) or network lag (`roblox-networking`, `godot-multiplayer`).
+description: Make a game run smoothly - frame budgets, finding whether the CPU or the GPU is the limit, reading the profiler in Unity and the browser, cutting draw calls (instancing, batching, atlases), stopping garbage-collection hitches, pooling, LODs and culling, physics and AI costs, mobile heat, plus frame_stats.py to turn a recorded run into p95, 1% lows and repeating-hitch detection. Use when a game stutters, runs below target fps, or heats up phones.
 ---
 
 # Performance optimization
 
-The loop: **set a budget, measure, find the one bottleneck, fix it, measure again, report the
-numbers.** Reproduce the slow moment and find where the frame time goes before changing
-anything. Keep what helps the player. The user can describe the symptom in their own words.
+How to measure without fooling yourself (fixed scene, one change at a time, a decision log) is in `game-perf-measurement`. This skill is what to look at and what to change.
 
-## When to use
+## The budget
 
-- The frame rate is low or uneven, or a target (60 FPS desktop, 30 or 60 on mobile) is missed.
-- Hitches: first-time effects, loading mid-game, periodic GC pauses, big fights.
-- Choosing what to optimize, setting budgets, or adding a performance check to CI.
+| Target | Frame budget |
+|---|---|
+| 30 fps | 33.3 ms |
+| 60 fps | 16.7 ms |
+| 90 fps (VR) | 11.1 ms |
+| 120 fps | 8.3 ms |
 
-**Not this skill:** physics stability (`physics-tuning`), install or download size
-(`unity-build-size`), network latency (`roblox-networking`, `godot-multiplayer`), shader maths
-(`shader-programming`).
+Plan to use about 80% of it on the weakest target device; phones slow down when they get hot, so a game that just makes 60 fps for one minute drops after five. Split the budget roughly: gameplay + physics + AI 30%, rendering submission 30%, GPU work in parallel, UI and audio the rest.
 
-## Core workflow
+## Recording a run: `frame_stats.py`
 
-1. **Turn the complaint into a number.** Target FPS gives the budget: 60 FPS is 16.67 ms, 30 is
-   33.3 ms, 120 is 8.33 ms. Find a repeatable worst-case scene and save it (a test level, a
-   recorded input, a fixed seed).
-2. **Record the real baseline.** A 4 ms frame and a 15 ms frame can both show 60 FPS.
-   For a second diagnostic run on desktop, compare with caps and VSync off if supported.
-   Use Godot `--disable-vsync --max-fps 0`, Unity `QualitySettings.vSyncCount = 0` and
-   `Application.targetFrameRate = -1` or Unreal `r.VSync 0` and `t.MaxFPS 0`. Restore
-   the player's settings and verify the result at the intended cap.
-3. **Profile a release-like build on target hardware.** Editor and debug builds add overhead
-   and skip compiler optimization; use a Godot release export, a Unity Development build with
-   the profiler attached, or an Unreal Development or Test build.
-4. **Separate time spent working from time spent waiting.** Look at CPU and GPU timelines,
-   including synchronization, stalls, frame caps and the cost of presenting. Timing one
-   function on the CPU says little about GPU load. Fixing the side that isn't limiting
-   changes nothing.
-5. **Fix the single biggest cost**, preferring doing less work (cache, partition space,
-   run less often) over polishing a hot line. Test one explanation at a time. For example,
-   hold the particle count constant and cut the screen area each covers. If GPU time drops,
-   inspect blending and overdraw. Next try fewer particles with similar coverage.
-6. **Re-measure the same route on the same machine**, at least three runs each, and keep
-   or revert on the numbers. A change smaller than the spread between runs is noise.
-   For “keep the look”, capture before and after at play size. Compare the brightest
-   accent, the player's outline and the busy moment in motion. Use `game-visuals` to
-   find a cheaper treatment if the effect lost its character.
-7. **Set budgets** per subsystem (Pattern 1) and per asset ([asset budgets](references/profiling-and-budgets.md#7-asset-budgets-prevent-regressions-at-the-source)) so the fix stays fixed, and add
-   the frame-time check to CI where the engine allows it (Pattern 3 in Godot).
-8. **Report** the hardware, build, scene, before and after typical frame time and slow
-   frames (p95 or p99), the bottleneck and the fix. Say what was measured headless or in
-   the editor and what still needs the user's device.
-
-## Patterns
-
-### 1. Frame budget split
-
-```text
-@60 FPS = 16.67 ms. The slower of CPU frame and GPU frame sets the frame rate.
-Example sub-budgets: gameplay/scripts ~5 ms · physics ~3 ms · render submit ~4 ms · UI ~2 ms · slack.
-Mobile: keep 20-30% headroom so the game survives thermal throttling.
+Record frame times on the device, in a fixed scene with scripted input, then:
+```bash
+python frame_stats.py frames.json --target-fps 60 --skip 3
+python frame_stats.py after.json --previous before.json      # did the change help?
 ```
+Input is a JSON list (or `{ "frames": [...] }`) or a CSV with one time per line. `frame_recorder.ts` records a browser run and downloads `frames.json` (F8 to stop). From Unity, log `Time.unscaledDeltaTime * 1000` per frame to a file in a development build, or export from the Profiler.
 
-### 2. Where each engine reports the split
+It reports average fps, median/95th/99th percentile frame time, the "1% low" fps, hitches (frames over twice the budget) with when they happened, and whether hitches **repeat at a steady interval**. Exit 1 if the 95th percentile is more than 10% over budget or hitches exceed 0.5% of frames.
 
-```text
-Godot 4.8     : Debugger > Profiler (script and physics), Visual Profiler (CPU vs GPU render time
-                per pass), Monitors (FPS, draw calls, memory, pipeline compilations).
-                Performance.get_monitor(TIME_PROCESS) is the worst frame of the last second in
-                SECONDS, refreshed once a second; time frames yourself for per-frame spikes.
-Unity 6.3 LTS : Profiler window + Frame Debugger. ProfilerRecorder on "CPU Main Thread Frame Time"
-                and "GPU Frame Time" (release players need Frame Timing Stats in Player Settings).
-Unreal 5.9    : stat unit (Frame / Game / Draw / RHIT / GPU), stat scenerendering (draw calls),
-                Unreal Insights; `csvprofile frames=600` writes a CSV capture you can read.
-Roblox        : MicroProfiler (Ctrl+F6 in Studio and the desktop client; mobile via its web UI).
-# Game and Draw are CPU threads. Frame near Game or Draw points at that thread. GPU time
-# tracks Frame anyway, so with Game and Draw well under Frame, suspect the GPU.
-```
+Tested 28 Dec 2026 on synthetic runs: a run with a 48 ms spike every 2.5 s averaged a healthy-looking 59.3 fps, but the tool showed 24 hitches, a 1% low of 25.6 fps and "hitches repeat about every 2.52 s" (the signature of garbage collection). A clean run passed. The first version failed the clean run because browser frame timestamps jitter by about a millisecond; it now allows 10% slack.
 
-**Roblox:** profile on a mid-range phone, because a capped desktop hides the problem. With
-Studio Assistant, Roblox's built-in `rbx-perf-profiling` (reads MicroProfiler captures) and
-`rbx-scene-analysis` (rendering cost, memory, leaked instances) give real data; use
-`roblox-studio-workflow` to run checks in Studio, `roblox-physics` for assembly and simulation
-cost, and `roblox-networking` when "lag" means network delay rather than frame time.
+## CPU or GPU?
 
-### 3. Check a steady workload in Godot
+| Test | If the frame time changes a lot | Then you're |
+|---|---|---|
+| Lower the render resolution (or shrink the browser window a lot) | yes | GPU bound by pixels (fill rate, post-processing, overdraw) |
+| Cut the number of objects drawn (hide half the city) | yes | CPU bound by draw calls, or GPU by vertices |
+| Pause gameplay updates but keep rendering | yes | CPU bound by game code, physics or AI |
 
-Copy [frame_stats.gd](assets/frame_stats.gd) into a disposable test project with the
-representative scene. Import it first. Keep a seed and input trace constant.
+Unity: the Profiler's CPU timeline shows *Gfx.WaitForPresent* / *WaitForTargetFPS* when the CPU waits for the GPU (GPU bound). Web: Chrome DevTools Performance panel; a long main-thread task per frame means CPU; `renderer.info.render.calls` and `.triangles` in three.js tell you the draw load.
 
-```sh
-godot --headless --path . --import
-godot --headless --fixed-fps 60 --path . --script res://frame_stats.gd -- res://levels/worst.tscn 600 16.67
-```
+## Draw calls and state changes
 
-`--fixed-fps 60` advances **simulation** by 1/60 s per step. The script still measures
-wall time between process frames. It ignores 60 warm-up frames and takes the requested
-sample count, then prints a `FRAME` summary. Exit 1 means p95 is over the ms budget, so
-the script can gate CI. Exit 2 signals a bad argument or scene setup. Treat missing
-output, errors in the log or an early exit as an incomplete run. Match the actual scene
-workload. A menu or idle character can be much cheaper than an active level. On a shared
-or busy machine, compare runs on that one machine only. In CI, set the budget well above
-the local p95 so it catches big regressions, and re-measure locally when it fails.
+Each draw call costs CPU. Rough limits per frame: ~100–200 on low-end phones and web, 1,000+ on desktop.
+- **Instancing**: one mesh drawn many times in one call (trees, cars, coins). three.js `InstancedMesh` (or drei `<Instances>`); Unity *Enable GPU Instancing* on the material, or `Graphics.RenderMeshInstanced`.
+- **Batching**: Unity's SRP Batcher (on by default in URP) makes many draws cheap if they share a shader; static batching for level geometry that never moves.
+- **Fewer materials**: atlas textures so props share one material; trim sheets for buildings (`blender-uv-pbr-baking`).
+- **Merge static meshes** on the web (`BufferGeometryUtils.mergeGeometries`, or `gltf-transform join`) for scenery that never moves individually.
+- **Culling**: frustum culling is automatic; add occlusion culling in dense cities (Unity Occlusion Culling bake), a draw distance with fog, and LODs (`blender-game-qa` → `make_lods.py`).
 
-This headless test catches changes in script and physics cost. It cannot establish GPU
-time, first-use hitches or real frame pacing. For those, run a release export with
-`--disable-vsync --max-fps 0 --print-fps` for frame times, and run the same scene from the
-editor with the Visual Profiler for CPU and GPU ms. Record any target you couldn't test.
+## GPU cost
 
-### 4. Object pooling (stop allocating and freeing in hot loops)
+- Resolution: render at a lower scale on phones (`renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))` on the web; URP *Render Scale* 0.7–0.85 on mobile) and keep UI sharp.
+- Post-processing is per pixel: bloom, depth of field, SSAO are expensive on phones. Offer a quality setting and default low on mobile (`postprocessing`).
+- Overdraw: big transparent particles and UI layers stacked on top of each other. Fewer, smaller, opaque where possible.
+- Shadows: one shadow-casting light, short shadow distance, low cascade count on mobile; bake lighting for static scenes.
+- Shader compiles cause first-time hitches: warm up shaders on the loading screen (Unity *ShaderVariantCollection.WarmUp*; three.js `renderer.compile(scene, camera)`).
 
-```gdscript
-var _pool: Array[Node2D] = []                     # Node3D for 3D; both have `visible`
-func acquire() -> Node2D:
-    var n: Node2D = _pool.pop_back() if not _pool.is_empty() else bullet_scene.instantiate()
-    n.set_process(true); n.visible = true
-    return n
-func release(n: Node2D) -> void:
-    n.set_process(false); n.visible = false       # disable + hide; don't free
-    _pool.append(n)
-# Pre-warm at load. Also reset velocity, timers and signal connections on release.
-```
+## Garbage-collection hitches
 
-### 5. Cut draw calls and state changes
+Steady spikes every few seconds = garbage collection. Find what allocates every frame:
+- Unity: Profiler → *GC Alloc* column, sort descending. Common causes: string building in `Update`, LINQ, `foreach` over non-List collections, lambdas capturing variables, `GetComponents` returning arrays, physics queries without `NonAlloc` (`unity-csharp-scripting`). Turn on *Incremental GC* in Player Settings to spread the cost.
+- Web: Chrome DevTools → Memory → *Allocation sampling* while playing. Common causes: `new THREE.Vector3()` in `useFrame` (reuse module-level temp vectors), array spread and `map` in hot loops, closures created per frame, strings for UI every frame.
+- **Pool** objects that spawn and die often (`pool.ts`: pre-warm at load, reset on release; Unity: `UnityEngine.Pool.ObjectPool<T>`).
 
-```text
-- Atlas textures and share materials so sprites and meshes batch.
-- Identical meshes: GPU instancing (Unity; under URP/HDRP the SRP Batcher or GPU Resident Drawer
-  takes over), MultiMesh/MultiMeshInstance (Godot), Instanced Static Mesh (Unreal).
-- Static geometry: static batching (off by default in new Unity 6.7 projects; turn it on
-  in Player Settings) or baking. Bake lighting that does not move.
-- Overdraw: fewer large overlapping transparent and particle layers.
-- Fill-rate bound: lower render resolution or scale (2x pixel ratio is 4x the pixels).
-Measure main thread, render thread, draw calls and GPU ms. A win on one need not change all four.
-```
+## Game code, physics, AI
 
-### 6. Kill per-frame allocations (GC spikes are periodic hitches)
+- Don't update what the player can't see at full rate: AI at 5–10 Hz, far-away animation at lower rate (Unity *Animator Culling Mode*), off-screen particles paused.
+- Spatial structures for "who's near me" questions (a grid or BVH: `three-mesh-bvh`), never all-pairs loops over every car and pedestrian.
+- Physics: fewer, simpler colliders (boxes and spheres over mesh colliders), a sensible fixed timestep (50 Hz), sleeping bodies, layer matrix trimmed (`unity-physics`).
+- Spread work across frames (path requests, generation, loading) or move it to a worker / job (`Awaitable.BackgroundThreadAsync`, Web Workers).
 
-```csharp
-// Unity 6.3 LTS. Steady state should be 0 B "GC Allocated In Frame".
-void Update() {
-    _hits = Physics.RaycastNonAlloc(ray, _hitBuffer);   // reuse a preallocated array
-    for (int i = 0; i < _hits; i++) { /* ... */ }
-}   // hit order is undefined and a full buffer may miss the nearest hit: size it, sort if needed
-// No LINQ, string building or FindObjectsByType in Update. Cache references once.
-// GDScript: reuse Arrays/Dictionaries instead of building new ones each _process.
-```
+## Loading and memory
 
-## Gotchas
+- Compress textures for the GPU (KTX2/Basis on the web via `gltf-transform`; ASTC on mobile in Unity) so they take less memory and upload faster.
+- Load the first playable screen first, stream the rest.
+- Watch memory on low-end phones (1–3 GB devices kill apps that grow): unload scenes and textures you've left.
 
-- **A fixed FPS reading hides changes.** Check work and wait time in ms on the same target.
-- **Reading `TIME_PROCESS` every frame in Godot.** It is the worst frame of the last second,
-  updated once a second, so per-frame samples repeat one value. Time frames directly.
-- **Shader and pipeline compile hitches** the first time an effect, enemy or material appears,
-  often gone on the second run because the driver cached it. Godot 4.4+: watch the pipeline
-  compilation monitors, load features early and keep hidden instances of spawned effects in the
-  scene. Unity 6: trace and warm PSOs with `GraphicsStateCollection` (experimental) or warm
-  shader variants on older APIs. Unreal: PSO precaching and a bundled PSO cache.
-- **A phone starts smooth and degrades.** Compare a sustained session on the same device
-  against its first minute. Check thermal state, memory growth and work accumulating per round.
-  An emulated phone viewport cannot establish thermal behavior.
-- **Unity Android and iOS run at 30 FPS by default** (`targetFrameRate = -1`). Set
-  `Application.targetFrameRate` deliberately before calling it a performance problem.
-- **Fixing the wrong side.** CPU micro-optimizations do nothing for a GPU-bound frame, and the
-  reverse.
-- **Pooling everything.** Confirm that allocation or destruction costs matter first. A pool
-  retains memory. Disable physics, callbacks and timers while instances are idle.
-- **Unity "Enable GPU Instancing" with no effect** under URP/HDRP: the SRP Batcher takes
-  precedence for compatible shaders. Check the Frame Debugger; for many identical meshes use the
-  GPU Resident Drawer (Forward+, compute-capable APIs, not OpenGL ES).
-- **Deep Profile or editor numbers reported as results.** Both distort timings; quote a build.
-- **No budgets.** Without per-subsystem ms and asset ceilings, performance regresses quietly.
-- **Optimizing a prototype** before it is fun or measured adds complexity that may be thrown away.
+## Mobile heat and battery
 
-## References
+Cap the frame rate to what the game needs (`Application.targetFrameRate = 60`, or 30 for slow puzzle games); a menu doesn't need 120 fps. Test a 10–15 minute session on a mid-range Android phone, not only the first minute.
 
-- `references/profiling-and-budgets.md`: read when you need a per-engine profiler walkthrough,
-  the CPU-vs-GPU triage steps, a generic pool with prewarm and overflow policy, batching and
-  instancing rules per engine, allocation rules for C# and GDScript, do-less techniques (LOD,
-  culling, time-slicing) or starting asset budgets.
+## Order of attack
 
-## Related skills
+1. Measure on the weakest target (`game-perf-measurement`).
+2. Fix hitches first (players feel them more than a lower steady rate).
+3. Then whichever of CPU or GPU is the limit, biggest cost first.
+4. Re-measure after every change; keep the log.
 
-- `physics-tuning`: fixed-step cost, sleeping bodies, broadphase layers.
-- `shader-programming`: per-pixel cost of an effect; `godot-shaders` for Godot shader compiles.
-- `godot-export`, `unity-build-pipeline`, `unreal-packaging`: building the release build you
-  should profile.
-- `procedural-gen`, `game-ai`: common CPU hotspots (generation, pathfinding) to defer or slice.
-
-## Version notes
-
-Godot and Unreal documentation reviewed 2026-12-14.
-
-- Godot 4.8: `TIME_PROCESS` and `TIME_PHYSICS_PROCESS` are per-second maxima set in
-  `main/main.cpp`; headless sleeps `low_processor_usage_mode_sleep_usec` per frame
-  (`core/os/os.cpp`); CLI `--disable-vsync`, `--max-fps`, `--print-fps`. Pipeline
-  precompilation and its monitors arrived in 4.4, the shader baker in 4.5
-  (https://docs.godotengine.org/en/4.8/tutorials/performance/pipeline_compilations.html).
-  The frame-time script was run on 4.7.2 and 4.8 headless.
-- Unity 6.3: `targetFrameRate` defaults and the 30 FPS mobile default
-  (https://docs.unity.com/en-us/engine/6000.3/script-reference/unityengine/application/targetframerate);
-  `GraphicsStateCollection` is experimental
-  (https://docs.unity.com/en-us/engine/6000.3/manual/materials-and-shaders/shaders/shader-troubleshooting/shader-reduce-stalling/shader-prevent-stutter/shader-pso-trace-warming/shader-pso-introduction).
-- Unreal: `stat unit` reading (https://dev.epicgames.com/documentation/unreal-engine/stat-commands-in-unreal-engine);
-  PSO precaching (https://dev.epicgames.com/documentation/unreal-engine/pso-precaching-for-unreal-engine);
-  `csvprofile` (https://dev.epicgames.com/documentation/unreal-engine/csv-profiler?application_version=4.27;
-  the page has no 5.x version, and `CsvProfile` is still listed in
-  https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-console-commands-reference?application_version=5.9).
-- Roblox: MicroProfiler shortcuts and mobile web UI
-  (https://create.roblox.com/docs/performance-optimization/microprofiler.md); built-in
-  Assistant skills `rbx-perf-profiling` and `rbx-scene-analysis`
-  (https://create.roblox.com/docs/assistant/skills.md).
-- RenderDoc 1.47 (2026-10-31), Tracy 0.15.0 (2026-11-05), Unity Project Auditor package 3.2.0
-  (2026-11-03): GitHub releases and the Unity package registry.
+Related: `game-perf-measurement`, `unity-build-size`, `three-mesh-bvh`, `gltf-transform`, `blender-game-qa`, `react-three-fiber` (performance scaling), `postprocessing`.

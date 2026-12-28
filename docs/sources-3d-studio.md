@@ -16,7 +16,7 @@ All skills below are written in our own words from those sources; no files were 
 | 6 | pmndrs/drei | MIT | **new** `drei-game-helpers` (drei 10.7.9) |
 | 7 | playcanvas/engine | MIT | in **new** `game-engine-choice` |
 | 8 | BabylonJS/Babylon.js | Apache-2.0 | in `game-engine-choice` |
-| 9 | godotengine/godot | MIT | in `game-engine-choice` (full Godot skills live in awesome-gamedev, not copied) |
+| 9 | godotengine/godot | MIT | in `game-engine-choice` (no Godot-specific skills here) |
 | 10 | bevyengine/bevy | MIT / Apache-2.0 | in `game-engine-choice` |
 | 11 | ahujasid/mcp-for-blender | MIT | already covered in `blender-for-games`; README re-checked, nothing new for games |
 | 12 | CoplayDev/unity-mcp | MIT | **new** `unity-mcp` (v10.3.0, tool catalog and tool-groups guide) |

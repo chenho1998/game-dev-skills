@@ -1,187 +1,137 @@
 ---
 name: unity-scriptableobjects
-description: >
-  Unity 6.7 and 6.3 LTS data and decoupling with ScriptableObjects: CreateAssetMenu config
-  assets, shared runtime variables, event channels and .asset files made from code. Use for
-  replacing singletons, data-driven items or cards, or values that persist after leaving Play
-  mode. Not for saving progress (`save-systems`) or Godot Resources (`godot-resources`).
+description: ScriptableObjects in Unity games - tuning and content as assets (vehicles, orders, levels, cards), shared values that reset between Play sessions, event channels that let scenes talk without references, runtime sets, and creating assets from editor code. Use when game data or tuning is stuck inside MonoBehaviours or scenes, or systems reference each other too tightly.
 ---
 
-# Unity ScriptableObject Architecture
+# ScriptableObjects
 
-Use `ScriptableObject` assets in Unity 6.7 LTS (6000.7) and 6.3 LTS (6000.3) for shared data
-and for decoupling systems: configuration, event channels and registries that live as project assets instead of
-scene singletons. An SO asset is a YAML file you can read and check without the Editor.
+A ScriptableObject (SO) is a data asset in the project, not a component in a scene. Many objects can point at one asset, designers can tune it without opening a scene, and it survives scene loads.
 
-## When to use
-
-- Designer-editable config (weapon stats, level data), one value shared by unrelated
-  systems, senders and listeners that should not reference each other, a live registry of
-  active objects without scene scans.
-- The project has `*.asset` files backed by `: ScriptableObject` classes.
-
-**When not to use:** state that differs per GameObject belongs on a MonoBehaviour, since an SO
-asset is shared by everyone who references it; saving progress → `save-systems`; plain data
-that never needs to be an asset can be a `[System.Serializable]` class.
-
-## Workflow
-
-1. **Define the class** deriving from `ScriptableObject`, in a file with the same name, with
-   `[CreateAssetMenu]` so designers can create instances.
-2. **Create the assets.** Designers use the Assets > Create menu. From code, use an editor
-   script (pattern 3) so Unity writes the `.asset` and its `.meta` with a valid GUID. Do not
-   hand-write a new `.asset` file: the `m_Script` GUID must match the script's `.meta`.
-3. **Reference, do not copy.** MonoBehaviours hold a `[SerializeField]` reference; every
-   consumer sees the same data.
-4. **Keep mutable runtime state out of serialized fields** (`[System.NonSerialized]`) and
-   reset it when Play mode starts (pattern 2), because Play-mode edits to an asset persist in
-   the Editor.
-5. **Make sure builds include the asset.** Only assets referenced from a scene in the build,
-   from another included asset, from a `Resources` folder or from Addressables ship in the
-   player.
-6. **Verify** with the checks below.
-
-## Patterns
-
-### 1. Config asset
+## 1. Content and tuning as assets
 
 ```csharp
 using UnityEngine;
 
-[CreateAssetMenu(fileName = "WeaponData", menuName = "Game/Weapon Data")]
-public class WeaponData : ScriptableObject
+[CreateAssetMenu(menuName = "Tapau Run/Vehicle", fileName = "Vehicle")]
+public class VehicleDef : ScriptableObject
 {
-    public string displayName = "Pistol";
-    public int damage = 10;
-    public float fireRate = 0.25f;
-    public GameObject projectilePrefab;
+    public string displayName = "Kapcai";
+    [Min(1)] public float topSpeed = 14f;
+    [Range(0, 1)] public float grip = 0.7f;
+    public int price = 0;
+    public GameObject prefab;
+    public AudioClip hornClip;
 }
 ```
+Right-click in the Project window → Create → Tapau Run → Vehicle. Scenes reference `VehicleDef` assets; the shop lists them; save files store their `name` or a stable id field, never the object reference.
 
-### 2. Shared runtime variable that resets on Play
+Good fits: vehicles, upgrades, delivery types, enemy stats, card definitions, level configs, difficulty curves (an `AnimationCurve` field), audio banks. Bad fit: state that changes during play and must be saved (use plain classes; see `save-systems`).
+
+## 2. Values that change at runtime, and the Editor trap
+
+In the Editor, changes made to an SO during Play Mode **stay in the asset** after you stop. In a build they reset on every launch. That difference causes "works in Editor, broken in build" bugs. Keep runtime values separate from the authored value:
+
+```csharp
+[CreateAssetMenu(menuName = "Vars/Float")]
+public class FloatVar : ScriptableObject
+{
+    [SerializeField] float initialValue;
+    [System.NonSerialized] public float Value;        // not saved into the asset
+
+    void OnEnable() => Value = initialValue;          // runs when the asset loads
+
+#if UNITY_EDITOR
+    // Enter Play Mode Options can skip domain reload, so OnEnable may not run again: reset here too
+    [UnityEditor.InitializeOnEnterPlayMode]
+    static void ResetAll()
+    {
+        foreach (var guid in UnityEditor.AssetDatabase.FindAssets("t:FloatVar"))
+        {
+            var v = UnityEditor.AssetDatabase.LoadAssetAtPath<FloatVar>(UnityEditor.AssetDatabase.GUIDToAssetPath(guid));
+            v.Value = v.initialValue;
+        }
+    }
+#endif
+}
+```
+A shared `PlayerHealth` FloatVar lets the HUD, the damage system and the audio read one value without finding each other.
+
+## 3. Event channels
+
+An SO that systems raise and listen to, so the delivery system doesn't need a reference to the UI, the audio and the analytics:
 
 ```csharp
 using UnityEngine;
+using UnityEngine.Events;
 
-[CreateAssetMenu(menuName = "Game/Float Variable")]
-public class FloatVariable : ScriptableObject
+[CreateAssetMenu(menuName = "Events/Delivery Completed")]
+public class DeliveryEvent : ScriptableObject
 {
-    [SerializeField] private float initialValue;
-    [System.NonSerialized] public float runtimeValue;   // never saved to the asset
+    public event UnityAction<int /*tip*/, float /*seconds*/> Raised;
+    public void Raise(int tip, float seconds) => Raised?.Invoke(tip, seconds);
+}
 
-    private void OnEnable()
-    {
-        runtimeValue = initialValue;
-#if UNITY_EDITOR
-        // With Reload Domain off, OnEnable does not run again on Play, so also reset there.
-        UnityEditor.EditorApplication.playModeStateChanged -= ResetOnPlay;
-        UnityEditor.EditorApplication.playModeStateChanged += ResetOnPlay;
-#endif
-    }
-
-#if UNITY_EDITOR
-    private void OnDisable() => UnityEditor.EditorApplication.playModeStateChanged -= ResetOnPlay;
-
-    private void ResetOnPlay(UnityEditor.PlayModeStateChange change)
-    {
-        if (change == UnityEditor.PlayModeStateChange.ExitingEditMode) runtimeValue = initialValue;
-    }
-#endif
+public class TipPopup : MonoBehaviour
+{
+    [SerializeField] DeliveryEvent onDelivered;
+    void OnEnable()  => onDelivered.Raised += Show;
+    void OnDisable() => onDelivered.Raised -= Show;   // or it calls a destroyed object later
+    void Show(int tip, float seconds) { /* animate "+RM3" */ }
 }
 ```
+- One asset per event kind. Give events past-tense names (`DeliveryCompleted`, `RiderCrashed`).
+- Don't let listeners raise other events in a chain more than one level deep; it gets impossible to follow. If order matters, use direct calls.
+- Use C# `event`, not a public delegate field, so outsiders can't clear other listeners.
 
-### 3. Create assets from editor code
+## 4. Runtime sets
 
-Put this in an `Editor` folder. Run it from the menu, from the Unity CLI with
-`unity command script eval --code 'WeaponAssets.CreateDefaults();'`, or in batch mode with
-`-executeMethod WeaponAssets.CreateDefaults`.
-
+A list asset that objects add themselves to, for "all active customers" without `FindObjectsByType` every frame:
 ```csharp
+public abstract class RuntimeSet<T> : ScriptableObject
+{
+    [System.NonSerialized] public readonly System.Collections.Generic.List<T> Items = new();
+    public void Add(T t) { if (!Items.Contains(t)) Items.Add(t); }
+    public void Remove(T t) => Items.Remove(t);
+}
+[CreateAssetMenu(menuName = "Sets/Customers")] public class CustomerSet : RuntimeSet<Customer> { }
+// Customer: OnEnable => set.Add(this); OnDisable => set.Remove(this);
+```
+
+## 5. Creating assets from editor code
+
+Useful when an agent generates 30 level configs or imports a CSV of orders:
+```csharp
+#if UNITY_EDITOR
 using UnityEditor;
-using UnityEngine;
-
-public static class WeaponAssets
+public static class MakeVehicles
 {
-    [MenuItem("Tools/Create Default Weapons")]
-    public static void CreateDefaults()
+    [MenuItem("Tools/Make Vehicle Assets")]
+    static void Make()
     {
-        if (!AssetDatabase.IsValidFolder("Assets/Data"))
-            AssetDatabase.CreateFolder("Assets", "Data");
-
-        var pistol = ScriptableObject.CreateInstance<WeaponData>();
-        pistol.displayName = "Pistol";
-        pistol.damage = 10;
-        AssetDatabase.CreateAsset(pistol, "Assets/Data/Pistol.asset");   // writes .asset and .meta
+        System.IO.Directory.CreateDirectory("Assets/Data/Vehicles");
+        foreach (var (name, speed) in new[] { ("Kapcai", 14f), ("EBike", 11f), ("BigBike", 20f) })
+        {
+            var v = ScriptableObject.CreateInstance<VehicleDef>();
+            v.displayName = name; v.topSpeed = speed;
+            AssetDatabase.CreateAsset(v, $"Assets/Data/Vehicles/{name}.asset");
+        }
         AssetDatabase.SaveAssets();
     }
 }
+#endif
 ```
+Changing an existing asset from code: edit it, then `EditorUtility.SetDirty(asset)` and `AssetDatabase.SaveAssets()`, or the change is lost. Run from batch mode with `-executeMethod MakeVehicles.Make` (make it `public`).
 
-To change an existing asset from editor code, load it with
-`AssetDatabase.LoadAssetAtPath<WeaponData>(path)`, set the fields, call
-`EditorUtility.SetDirty(asset)` and then `AssetDatabase.SaveAssets()`; without `SetDirty` the
-change is lost on the next reload.
+## Check it
 
-## Verify
-
-- **No Editor needed:** an SO asset is YAML. Each `.asset` has a `MonoBehaviour:` document
-  with `m_Script: {fileID: 11500000, guid: ..., type: 3}`, `m_Name`, and one line per
-  serialized field (`damage: 10`). Grep the values, and run `unity-csharp-scripting`'s
-  `check_unity_project.py` to confirm every `m_Script` GUID resolves to a script.
-- **Unity CLI with a ready Editor:** read the loaded value back:
-  `unity command script eval --code 'return AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Data/Pistol.asset").damage;'`
-- **Tests:** an EditMode test can load the asset with `AssetDatabase.LoadAssetAtPath` and
-  assert its values, or exercise an event channel with `ScriptableObject.CreateInstance`
-  (setup in `unity-csharp-scripting`).
-- **Play-mode reset.** On a test copy, record the serialized fields. Enter and leave
-  Play mode twice, exercise the feature each time and compare with the starting values.
-  Check for duplicate event delivery when domain reload is disabled.
+- Edit Mode test: load every `VehicleDef` with `AssetDatabase.FindAssets("t:VehicleDef")` and assert required fields are set and ids are unique.
+- Enter Play Mode, change a runtime value, stop: the asset in the Inspector must show the authored value.
+- Make a build and repeat a run of the game twice: values start the same both times.
 
 ## Gotchas
 
-- **Values changed after leaving Play mode.** Play-mode edits to an SO asset persist in the
-  Editor (not across launches of a build). Keep mutable state in `[NonSerialized]` fields and
-  reset it.
-- **The `OnEnable` reset stopped working.** With Reload Domain off (the default for new
-  projects from Unity 6.6, and in 6.7 also for projects made with `-createProject` or from a
-  script), loaded SOs are not recreated on Play, so `OnEnable` does not run. Also reset on
-  `EditorApplication.playModeStateChanged` (pattern 2) or from a static
-  `[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]` method.
-- **Renaming a field wipes the data in every asset.** Add
-  `[UnityEngine.Serialization.FormerlySerializedAs("oldName")]` when you rename.
-- **"The associated script can not be loaded" on an asset.** The class name differs from the
-  file name, the script has a compile error, or the script's `.meta` GUID changed.
-- **Expecting per-object state.** Two enemies referencing one SO share its values. Keep
-  current HP on the MonoBehaviour.
-- **Missing in a build, fine in the Editor.** Nothing included in the build references the
-  asset, so it was stripped. Reference it from a scene or a referenced asset, or load it
-  through `Resources` or Addressables.
-- **No `Update`.** SOs get `Awake`, `OnEnable`, `OnDisable`, `OnDestroy`, and in the Editor
-  `OnValidate` and `Reset`; no frame callbacks.
-- **Leaking `CreateInstance` objects.** Runtime-created instances are Unity objects; `Destroy`
-  them when done.
+- Assets that nothing references aren't included in the build (unless in `Resources` or Addressables). A shop that finds items by search in the Editor will be empty in a build: reference them from a catalog SO.
+- Renaming an SO class breaks its assets unless the file name matches the class name; keep one SO class per file, file named after the class.
+- SOs aren't per-player. For split-screen, per-player state lives in components or plain classes.
 
-## References
-
-- Read `references/event-channels.md` when adding an event channel (a `GameEvent` SO with
-  listeners, typed payloads) or a runtime set that replaces `FindObjectsByType` scans.
-
-## Related skills
-
-- `unity-csharp-scripting`: the MonoBehaviours that use these assets, tests and the `.meta`
-  checker.
-- `save-systems`: writing progress to disk.
-- `card-game`, `rpg`, `survival-crafting`: genres built on SO data.
-
-## Version notes
-
-Last verified: 2026-11-11, against Unity 6000.3.28f1. On 2026-12-16 the Play mode default
-was checked against the Unity 6.6 and 6.7 manuals and the 6000.7.0f1 release notes, and the
-APIs named here against the 6000.7.0f1 C# reference source. No Unity Editor was run.
-
-- Manual: "ScriptableObject" and "Enter Play mode with domain reload disabled"
-  (https://docs.unity.com/en-us/engine/6000.3/manual), Scripting API `ScriptableObject`,
-  `CreateAssetMenuAttribute`, `AssetDatabase.CreateAsset`, `EditorUtility.SetDirty`,
-  `Serialization.FormerlySerializedAsAttribute`.
-- `script eval` is a `com.unity.pipeline` command, checked against 1.0.1:
-  https://docs.unity3d.com/Packages/com.unity.pipeline@1.0/manual/index.html
+Related: `unity-csharp-scripting`, `save-systems` (save state, not SO references), `card-game` (cards as data), `unity-build-size` (what gets included).

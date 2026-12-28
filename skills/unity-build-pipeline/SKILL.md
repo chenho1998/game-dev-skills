@@ -1,183 +1,122 @@
 ---
 name: unity-build-pipeline
-description: >
-  Builds and ships Unity 6.7 and 6.3 LTS players: Build Profiles, IL2CPP vs Mono, managed
-  stripping with link.xml, scripted BuildPlayer, Addressables and CI or headless builds. Use when automating a
-  Unity build or MissingMethodException appears only in the player. Not for a build that is too
-  big (`unity-build-size`) or store uploads (`steam-publish`, `itch-publish`).
+description: Make Unity builds from a script and from CI - a BuildPlayer method that fails loudly, batch-mode command lines, Unity 6 Build Profiles, scripting defines per build, IL2CPP code stripping and link.xml, Addressables content before the player, version numbers, and GitHub Actions with GameCI. Use when an agent or CI must produce Android, iOS, WebGL or desktop builds of a Unity game without someone clicking Build.
 ---
 
-# Unity Build Pipeline
+# Unity build pipeline
 
-Configure, script, and automate Unity player builds: scenes, platform target, scripting
-backend, stripping, and headless/CI builds. Targets **Unity 6.7 LTS (6000.7)** for new
-projects and **Unity 6.3 LTS (6000.3)** for existing ones.
-
-## When to use
-
-- Use when setting up Build Settings/Profiles, choosing a platform and scripting backend
-  (Mono vs IL2CPP), reducing build size with managed stripping, scripting a repeatable build
-  with `BuildPipeline.BuildPlayer`, or wiring a CI/headless build.
-- Use when the project has `ProjectSettings/EditorBuildSettings.asset` or a CI build script.
-
-**When *not* to use:** authoring a CI service config end-to-end is DevOps; this skill covers
-the Unity-side build API and settings. Console/platform certification specifics are
-platform-NDA territory. Storefront submission → `steam-publish` / `itch-publish`. A build, APK
-or Web build that is too large (assets, compression, per-platform size settings) →
-`unity-build-size`, which sends stripping work back here.
-
-## Core workflow
-
-1. **List the scenes to build** (File → Build Profiles → Scene List, or
-   `EditorBuildSettings.scenes`). Only listed, enabled scenes ship; scene 0 is the start scene.
-   A Build Profile asset can carry its own Scene List (Add Settings → Scene List); when it
-   does, that profile builds its list, not the global one.
-2. **Pick the platform target** and switch the active build target if needed
-   (`BuildTarget` / `EditorUserBuildSettings`). In batch mode, pass `-buildTarget <name>` on
-   the command line instead: `SwitchActiveBuildTarget` is not available there.
-3. **Choose the scripting backend** (Player Settings): **Mono** (fast iteration, desktop) vs
-   **IL2CPP** (AOT C++; required for many platforms, better perf, harder to reverse). IL2CPP
-   needs the platform's C++ toolchain installed. (Forward note: Unity is developing a
-   **CoreCLR** backend as a modern .NET runtime successor to Mono, but in Unity 6.7 LTS it is
-   still *experimental*, limited to Windows, macOS and Linux, and documented as not suitable
-   for production, so on 6.7 and 6.3 the choice stays Mono vs IL2CPP.)
-4. **Tune size/perf:** set Managed Stripping Level (Disabled, Mono only → Minimal, the IL2CPP
-   default → Medium → High; Unity 6.3 and 6.7 mark Low for future deprecation, so skip it) and
-   protect reflection-only code with a `link.xml`. Set Quality Settings per platform.
-5. **Script the build** with `BuildPipeline.BuildPlayer(BuildPlayerOptions)` and **inspect the
-   returned `BuildReport`** — a non-`Succeeded` result must fail your pipeline.
-6. **Run headless** for CI with `-batchmode -quit -executeMethod`, and check the exit code.
-7. **Verify** the actual output runs (launch the player), not just that the build returned
-   without throwing.
-
-## Patterns
-
-### 1. Scripted build with a result check
+## A build method that fails loudly
 
 ```csharp
+#if UNITY_EDITOR
+using System.Linq;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 
-public static class BuildScript
+public static class Builds
 {
-    [MenuItem("Build/Windows x64")]
-    public static void BuildWindows()
+    // Unity -batchmode -nographics -projectPath . -buildTarget Android -executeMethod Builds.Android -logFile build/android.log
+    public static void Android() => Run(BuildTarget.Android, "build/Android/TapauRun.aab", aab: true);
+    public static void WebGL()   => Run(BuildTarget.WebGL, "build/WebGL");
+    public static void Windows() => Run(BuildTarget.StandaloneWindows64, "build/Windows/TapauRun.exe");
+
+    static void Run(BuildTarget target, string path, bool aab = false)
     {
+        EditorUserBuildSettings.buildAppBundle = aab;
+        PlayerSettings.bundleVersion = System.Environment.GetEnvironmentVariable("GAME_VERSION") ?? PlayerSettings.bundleVersion;
+        if (int.TryParse(System.Environment.GetEnvironmentVariable("BUILD_NUMBER"), out int n))
+            PlayerSettings.Android.bundleVersionCode = n;
+
         var options = new BuildPlayerOptions
         {
-            scenes = new[] { "Assets/Scenes/Main.unity", "Assets/Scenes/Level1.unity" },
-            locationPathName = "Builds/Windows/Game.exe",
-            target = BuildTarget.StandaloneWindows64,
-            options = BuildOptions.None,            // add BuildOptions.Development for a dev build
+            scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray(),
+            locationPathName = path,
+            target = target,
+            options = BuildOptions.None,          // add BuildOptions.Development for test builds
         };
-
         BuildReport report = BuildPipeline.BuildPlayer(options);
-        BuildSummary summary = report.summary;
-
-        if (summary.result != BuildResult.Succeeded)
-            throw new System.Exception($"Build failed: {summary.totalErrors} errors");
-        Debug.Log($"Build OK: {summary.totalSize} bytes in {summary.totalTime}");
+        var sum = report.summary;
+        Debug.Log($"BUILD {sum.result} {target} size={sum.totalSize / 1048576f:F1}MB time={sum.totalTime} errors={sum.totalErrors}");
+        if (Application.isBatchMode) EditorApplication.Exit(sum.result == BuildResult.Succeeded ? 0 : 1);
     }
 }
+#endif
 ```
+- Put it in an `Editor` folder (or an Editor-only asmdef).
+- `EditorApplication.Exit(code)` makes CI see the failure. Without it a failed build can still exit 0. Because the method exits Unity itself, don't pass `-quit`.
+- Pass `-buildTarget` on the command line too: Unity then starts on that platform and compiles scripts with its defines, instead of switching platform mid-run (slow, and `#if UNITY_ANDROID` code compiles wrong).
+- Log the summary line in a fixed format so a script can grep `BUILD Succeeded`.
 
-### 2. Headless / CI invocation
+## Build Profiles (Unity 6)
 
-```bash
-# Exit code is 0 on success; -quit ensures the editor closes; -nographics for build servers.
-# -buildTarget makes the Editor start on that platform, so scripts compile with its defines.
-Unity -batchmode -quit -nographics \
-  -projectPath "/path/to/Project" \
-  -buildTarget win64 \
-  -executeMethod BuildScript.BuildWindows \
-  -logFile -
-```
-
-### 3. Build a saved Build Profile
-
+Unity 6 replaces the Build Settings window with **Build Profiles** (File → Build Profiles): assets that each hold a platform, scene list, scripting defines and player-setting overrides. Make one per shipping variant (`Android-Release`, `Android-Dev`, `WebGL-Itch`). From code:
 ```csharp
-using UnityEditor;
-using UnityEditor.Build.Profile;
-using UnityEditor.Build.Reporting;
-
-public static class ProfileBuild
-{
-    [MenuItem("Build/Windows Release Profile")]
-    public static void Build()
-    {
-        var profile = AssetDatabase.LoadAssetAtPath<BuildProfile>(
-            "Assets/Settings/Build Profiles/WindowsRelease.asset");
-        var options = new BuildPlayerWithProfileOptions
-        {
-            buildProfile = profile,                 // platform, scene list, defines from the asset
-            locationPathName = "Builds/Windows/Game.exe",
-            options = BuildOptions.None,
-        };
-        BuildReport report = BuildPipeline.BuildPlayer(options);
-        if (report.summary.result != BuildResult.Succeeded)
-            throw new System.Exception($"Build failed: {report.summary.totalErrors} errors");
-    }
-}
+var profile = AssetDatabase.LoadAssetAtPath<UnityEditor.Build.Profile.BuildProfile>("Assets/Settings/Build Profiles/Android-Release.asset");
+var report = BuildPipeline.BuildPlayer(new BuildPlayerWithProfileOptions
+    { buildProfile = profile, locationPathName = "build/Android/TapauRun.aab", options = BuildOptions.None });
 ```
+Check the exact command-line flags for building a profile without a script in `Unity -help` for your version; the method above works everywhere.
 
-### 4. Protect stripped code with `link.xml`
+## Scripting defines
 
+Set per profile (or `PlayerSettings.SetScriptingDefineSymbols(NamedBuildTarget.Android, "STORE_BUILD;ANALYTICS")`). Use them for store-only code, cheats in dev builds, and analytics keys. Changing defines triggers a recompile; set them before the build call in a separate step or in the profile.
+
+## IL2CPP stripping and link.xml
+
+IL2CPP (required for iOS, standard for Android) strips code that looks unused. Code reached only by reflection, JSON deserialisers or `SerializeReference` can be removed, and the build crashes at runtime with `MissingMethodException`.
 ```xml
-<!-- Assets/link.xml — keep types the linker can't see are used (reflection, JSON, plugins). -->
+<!-- Assets/link.xml -->
 <linker>
-  <assembly fullname="MyGameRuntime" preserve="all"/>
+  <assembly fullname="Game.Data" preserve="all"/>
+  <assembly fullname="Newtonsoft.Json"><type fullname="Newtonsoft.Json.Converters.StringEnumConverter" preserve="all"/></assembly>
 </linker>
 ```
+Or mark single types with `[UnityEngine.Scripting.Preserve]`. Keep *Managed Stripping Level* at Minimal or Low until a dev build on device passes; raise it only to save size, then retest.
+
+## Addressables
+
+If the game uses Addressables, build content **before** the player, or the player ships pointing at stale bundles:
+```csharp
+UnityEditor.AddressableAssets.Settings.AddressableAssetSettings.BuildPlayerContent(out var result);
+if (!string.IsNullOrEmpty(result.Error)) { Debug.LogError(result.Error); EditorApplication.Exit(1); }
+```
+(Or tick *Build Addressables on Player Build* in Addressables settings.)
+
+## CI (GitHub Actions with GameCI)
+
+[GameCI](https://game.ci) runs Unity in Docker. It needs a Unity licence in repository secrets (`UNITY_LICENSE` for Personal, or `UNITY_EMAIL`/`UNITY_PASSWORD`/`UNITY_SERIAL` for Pro); setting those up is the account owner's job.
+```yaml
+name: build
+on: { push: { branches: [main] } }
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { lfs: true }
+      - uses: actions/cache@v4
+        with: { path: Library, key: Library-Android-${{ hashFiles('Packages/packages-lock.json') }} }
+      - uses: game-ci/unity-builder@v4
+        env: { UNITY_LICENSE: "${{ secrets.UNITY_LICENSE }}", UNITY_EMAIL: "${{ secrets.UNITY_EMAIL }}", UNITY_PASSWORD: "${{ secrets.UNITY_PASSWORD }}" }
+        with: { targetPlatform: Android, buildMethod: Builds.Android }
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: build/Android }
+```
+Pin action versions as shown and check GameCI's docs for the current major version. Cache `Library/` or every run reimports everything (often 10+ minutes). Android signing: keystore as a base64 secret, decoded in a step, passwords as secrets, never committed.
+
+## Before calling a build done
+
+1. Exit code 0 and the `BUILD Succeeded` line in the log.
+2. Size compared with the last build (`unity-build-size`).
+3. It launches: install the dev build on a device (or open the WebGL build in a browser) and play the first minute.
+4. Versions bumped: `bundleVersion` for players, `bundleVersionCode` (Android) / build number (iOS) always increasing for stores.
 
 ## Gotchas
 
-- **A scene loads in the Editor but is missing in the build** — it isn't in the scene list
-  (File → Build Profiles → Scene List, or the built profile's own list) or is disabled.
-  `SceneManager.LoadScene` only sees listed scenes.
-- **IL2CPP build fails on a fresh machine** — the platform C++ toolchain (e.g. Windows build
-  tools, Android NDK) isn't installed. Mono has no such requirement.
-- **`MissingMethodException`/`TypeLoadException` only in the build** — managed stripping removed
-  reflection-only code. Lower the stripping level or add a `link.xml` preserve entry.
-- **Treating "BuildPlayer returned" as success** — always check `BuildReport.summary.result`;
-  it can return with errors.
-- **Addressables content is stale/missing** — Addressables (`com.unity.addressables`) content
-  is built by Build → Addressables or by `AddressableAssetSettings.BuildPlayerContent`. The
-  **Build Addressables on Player Build** setting can do it during a player build, but when it
-  is left at "Use global Settings" the result depends on each machine's Preferences — call the
-  content build explicitly in CI, and check the profile's load path.
-- **The build platform's code didn't compile in** — a scripted `BuildPlayer` for a target
-  other than the active one keeps the active platform's `UNITY_*` defines, and define changes
-  only apply after a domain reload. Switch platform first (in the Editor) or launch with
-  `-buildTarget` (batch mode).
-- **Google Play rejects the upload** — since 2026-08-31 new apps and updates must target API
-  level 36 or higher. Check Player Settings → Other Settings → Target API Level if a project
-  pinned an older level.
-- **Build ignores scenes you added to the global list** — the Build Profile you build has its
-  own Scene List. Edit that list; a profile without a Scene List uses the global one.
-- **A Windows build from Unity 6.7 says `VCRUNTIME140.dll was not found` on players' PCs** —
-  6.7 links the Visual C++ runtime dynamically and copies `vcruntime140.dll`,
-  `vcruntime140_1.dll` and `msvcp140.dll` next to `UnityPlayer.dll`. An installer, patcher or
-  upload script that ships only part of the folder drops them. Ship the whole folder; turn off
-  Player → Publishing Settings → Copy Visual C++ runtime libraries
-  (`PlayerSettings.Windows.copyVCRuntime`) only when the installer or Steam installs the
-  runtime. Developer machines usually have it, so test on a clean PC.
-- **Shipping a Development build** — `BuildOptions.Development` enables the profiler/debugging
-  and is slower; use `BuildOptions.None` for release.
+- Batch mode can't open a project that's already open in an Editor.
+- Scenes not in the scene list (or the profile) aren't in the build; `SceneManager.LoadScene` by name then fails at runtime only.
+- WebGL: set *Compression Format* and whether the host sends the right `Content-Encoding` header (itch.io handles Brotli/Gzip; some hosts need *Decompression Fallback*).
+- iOS builds produce an Xcode project; the IPA needs a Mac with Xcode and signing.
 
-## References
-
-- For a complete **multi-platform CI build script** (`-buildTarget` per platform, version
-  stamping, argument parsing, exit codes), building a Build Profile from the command line, and
-  an Addressables content-build call, read `references/ci-build-script.md`.
-- Primary docs: `ScriptReference/BuildPipeline.BuildPlayer`, `ScriptReference/BuildPlayerWithProfileOptions`,
-  the Manual pages "Editor command line arguments" and "Manage scenes in a build", and Unity
-  Manual build sections (player settings, managed code stripping). For the forward-looking
-  CoreCLR backend, see the experimental note at
-  `https://docs.unity.com/en-us/engine/6000.7/manual/programming-environment/scripting-backends/coreclr`.
-
-## Related skills
-
-- `steam-publish` / `itch-publish` — distributing the player you just built.
-- `unity-csharp-scripting` — editor scripting conventions used by build scripts.
-- `unity-build-size` — finding and shrinking what makes a build, APK or Web build large.
+Related: `unity-build-size`, `unity-csharp-scripting` (batch-mode tests before building), `steam-publish`, `itch-publish`.

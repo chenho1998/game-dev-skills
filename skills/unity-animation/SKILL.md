@@ -1,191 +1,136 @@
 ---
 name: unity-animation
-description: >
-  Unity 6.7 and 6.3 LTS character animation with the Animator (Mecanim): states and
-  transitions, blend trees, Avatar Mask layers, root motion and humanoid IK. Use for SetTrigger
-  wiring, a transition that lags or never fires, sliding root motion, or an upper-body layer
-  overriding the legs. Not for AI state machines (`game-ai`), juice (`game-feel`) or Godot (`godot-animation`).
+description: Unity Animator (Mecanim) for game characters and vehicles - parameters set from code with cached hashes, transitions that feel responsive, waiting for a state to actually start, blend trees for locomotion, layers with Avatar Masks (wave while riding), humanoid foot and look IK, root motion, animation events, and building controllers from editor code. Use when a Unity character's animation is late, stuck, sliding or popping.
 ---
 
-# Unity Animation (Animator / Mecanim)
+# Unity animation
 
-Control animation state with the `Animator` and Animator Controllers in Unity 6.7 LTS
-(6000.7) and 6.3 LTS (6000.3): parameters, transitions, blend trees, layers and humanoid IK. A `.controller` file is
-text YAML, so you can read its parameters and states without the Editor, and build one from
-editor code instead of the Animator window.
-
-## When to use
-
-- Connecting clips into a state machine, driving it from script, blending locomotion
-  (idle, walk, run), layering an upper-body action over movement, foot or hand IK.
-- The project has `*.controller` and `*.anim` assets, or a rigged model with an Avatar.
-
-**When not to use:** simple value tweens (UI fades, position lerps) → a coroutine in
-`unity-csharp-scripting`; when an NPC should attack or flee → `game-ai`; Timeline cutscenes
-have no skill here. 2D sprite frame animation uses the same Animator with sprite keyframes.
-
-## Workflow
-
-1. **Read the controller before writing code.** In the `.controller` YAML,
-   `m_AnimatorParameters` lists each parameter's `m_Name` and `m_Type` (1 Float, 3 Int,
-   4 Bool, 9 Trigger), and each `AnimatorState` document has its `m_Name`. Your script's
-   strings must match these exactly.
-2. **Set the rig.** Humanoid IK and retargeting need the model imported as Humanoid
-   (`animationType: 3` in the model's `.meta`); ask before changing a model's rig, since it
-   rebuilds the Avatar.
-3. **Drive locomotion with parameters** (`SetFloat`, `SetBool`, `SetInteger`, `SetTrigger`)
-   through cached `Animator.StringToHash` ids, and let transitions resolve. Use
-   `CrossFadeInFixedTime` only for deliberate scripted cuts such as hit reactions.
-4. **Blend continuous motion with a blend tree** driven by one `Float` (or two for 2D
-   directional) instead of many states and transitions.
-5. **Layer upper-body actions** with an Avatar Mask and `SetLayerWeight`.
-6. **Create or change controllers from code** when the Editor UI is not available
-   (pattern 3), then re-read the YAML to confirm.
-7. **Verify** with the checks below.
-
-## Patterns
-
-### 1. Parameters from script with cached hashes
+## Parameters from code
 
 ```csharp
 using UnityEngine;
 
-[RequireComponent(typeof(Animator))]
-public class CharacterAnim : MonoBehaviour
+public class RiderAnim : MonoBehaviour
 {
-    private static readonly int Speed = Animator.StringToHash("Speed");
-    private static readonly int IsGrounded = Animator.StringToHash("IsGrounded");
-    private static readonly int Jump = Animator.StringToHash("Jump");
-    private Animator _anim;
+    static readonly int Speed = Animator.StringToHash("Speed");
+    static readonly int Lean  = Animator.StringToHash("Lean");
+    static readonly int Crash = Animator.StringToHash("Crash");
+    static readonly int Grounded = Animator.StringToHash("Grounded");
+    [SerializeField] Animator anim;
 
-    private void Awake() => _anim = GetComponent<Animator>();
-
-    public void Tick(float planarSpeed, bool grounded)
+    public void Tick(float speed01, float lean, bool grounded)
     {
-        _anim.SetFloat(Speed, planarSpeed, 0.1f, Time.deltaTime);  // damped: no snapping
-        _anim.SetBool(IsGrounded, grounded);
+        anim.SetFloat(Speed, speed01, 0.1f, Time.deltaTime);   // damped: no jitter from noisy input
+        anim.SetFloat(Lean, lean, 0.05f, Time.deltaTime);
+        anim.SetBool(Grounded, grounded);
     }
-
-    public void DoJump() => _anim.SetTrigger(Jump);   // consumed by the next matching transition
+    public void OnCrash() => anim.SetTrigger(Crash);
 }
 ```
+- Hash names once; string lookups every frame are slower and a typo fails silently (Unity only logs "Parameter does not exist").
+- **Triggers** stay armed until some transition consumes them. A trigger set while no transition can take it lingers and goes off later, out of context. Clear it with `ResetTrigger` once it no longer applies, or use a Bool you switch off yourself.
 
-### 2. Wait for the state you just triggered
+## Transitions that feel responsive
 
+| Setting | For gameplay actions (jump, attack, crash) | For loops (idle ↔ run) |
+|---|---|---|
+| Has Exit Time | **off** (react now) | off, conditions on Speed |
+| Transition Duration | 0.05–0.1 s | 0.15–0.25 s |
+| Interruption Source | Current State or Next State, so a new action can cut in | None is fine |
+
+"Animation starts late" is almost always Has Exit Time left on. Use **Any State** transitions only for things that can happen from anywhere (hit, crash, death) and untick *Can Transition To Self*, or it restarts every frame while the condition holds.
+
+## Waiting for the state you triggered
+
+The state changes on the *next* Animator update, not when you call `SetTrigger`. Wait for it properly:
 ```csharp
-private System.Collections.IEnumerator AfterAttack()
+System.Collections.IEnumerator PlayAndWait(int trigger, int stateHash, int layer = 0)
 {
-    yield return null;   // let the Animator start the transition
-    // During a transition the current state is the one being left; read the next one.
-    AnimatorStateInfo info = _anim.IsInTransition(0)
-        ? _anim.GetNextAnimatorStateInfo(0)
-        : _anim.GetCurrentAnimatorStateInfo(0);
-    yield return new WaitForSeconds(info.length);   // approximate inside blend trees
+    anim.SetTrigger(trigger);
+    yield return null;                                                     // let the Animator update
+    while (anim.GetCurrentAnimatorStateInfo(layer).shortNameHash != stateHash || anim.IsInTransition(layer))
+        yield return null;                                                 // until fully in the state
+    while (anim.GetCurrentAnimatorStateInfo(layer).normalizedTime < 1f)
+        yield return null;                                                 // until it played once
 }
 ```
+For an exact frame (spawn the parcel when the hand opens) use an **Animation Event** on the clip calling a public method on the same GameObject, not a timer.
 
-### 3. Build a controller from editor code
+## Blend trees for locomotion
 
-Put this in an `Editor` folder. Run it from a menu item, from the Unity CLI with
-`unity command script eval --code 'BuildLocomotionController.Build();'`, or in batch mode with
-`-executeMethod BuildLocomotionController.Build`.
+- 1D blend on `Speed`: idle (0), walk (0.3), run (1). Thresholds should match the real speeds of the clips so feet don't slide; tick *Compute Thresholds → Speed* to fill them from root motion.
+- 2D Freeform Directional on `MoveX`/`MoveY` for strafing characters; 2D Simple Directional when there's one clip per direction.
+- For a rider: a 1D tree on `Lean` (-1 left, 0 straight, 1 right) layered on top of pedalling or throttle.
+
+## Layers and Avatar Masks
+
+Base layer = whole body locomotion. An upper-body layer with an **Avatar Mask** (spine up) and weight 1 plays waving, phone checking or throwing while the legs keep riding. *Override* replaces the masked bones; *Additive* adds on top (good for breathing or recoil). Fade a layer in with `anim.SetLayerWeight(layer, w)` over a few frames instead of snapping.
+
+## Humanoid IK
+
+Tick **IK Pass** on the layer, then:
+```csharp
+void OnAnimatorIK(int layer)
+{
+    if (lookTarget) { anim.SetLookAtWeight(0.7f, 0.2f, 0.8f); anim.SetLookAtPosition(lookTarget.position); }
+
+    // keep feet on sloped ground
+    foreach (var goal in new[] { AvatarIKGoal.LeftFoot, AvatarIKGoal.RightFoot })
+    {
+        Vector3 foot = anim.GetIKPosition(goal);
+        if (Physics.Raycast(foot + Vector3.up * 0.5f, Vector3.down, out var hit, 1f, groundMask, QueryTriggerInteraction.Ignore))
+        {
+            anim.SetIKPositionWeight(goal, 1f);
+            anim.SetIKRotationWeight(goal, 1f);
+            anim.SetIKPosition(goal, hit.point + Vector3.up * footHeight);
+            anim.SetIKRotation(goal, Quaternion.FromToRotation(Vector3.up, hit.normal) * anim.GetIKRotation(goal));
+        }
+    }
+}
+```
+Weight the feet by an animation curve (1 when planted, 0 mid-step) or the legs stay glued during the swing. Hands on handlebars: IK goals for `LeftHand`/`RightHand` on targets parented to the bike.
+
+## Root motion
+
+*Apply Root Motion* moves the character by the clip's own motion: feet never slide, but code controls speed less directly. Use it for heavy, deliberate characters and cutscenes; use in-place clips plus code movement for responsive player control (match playback speed to move speed). With root motion and a Rigidbody, implement `OnAnimatorMove` and set `rb.MovePosition(rb.position + anim.deltaPosition)` there.
+
+## Building a controller from code
 
 ```csharp
-using UnityEditor;
+#if UNITY_EDITOR
 using UnityEditor.Animations;
-using UnityEngine;
-
-public static class BuildLocomotionController
+public static class MakeRiderController
 {
-    [MenuItem("Tools/Build Locomotion Controller")]
-    public static void Build()
+    [UnityEditor.MenuItem("Tools/Make Rider Controller")]
+    public static void Make()
     {
-        if (!AssetDatabase.IsValidFolder("Assets/Animation"))
-            AssetDatabase.CreateFolder("Assets", "Animation");
-
-        var controller = AnimatorController.CreateAnimatorControllerAtPath("Assets/Animation/Player.controller");
-        controller.AddParameter("Speed", AnimatorControllerParameterType.Float);
-        controller.AddParameter("Jump", AnimatorControllerParameterType.Trigger);
-
-        AnimatorStateMachine sm = controller.layers[0].stateMachine;
-        AnimatorState locomotion = sm.AddState("Locomotion");   // assign a clip or blend tree as its motion
-        AnimatorState jump = sm.AddState("Jump");
-        sm.defaultState = locomotion;
-
-        AnimatorStateTransition toJump = locomotion.AddTransition(jump);
-        toJump.hasExitTime = false;   // react to the trigger at once
-        toJump.duration = 0.1f;
-        toJump.AddCondition(AnimatorConditionMode.If, 0f, "Jump");
-
-        AnimatorStateTransition back = jump.AddTransition(locomotion);
-        back.hasExitTime = true;      // return when the jump clip nearly ends
-        back.exitTime = 0.9f;
-
-        AssetDatabase.SaveAssets();
+        var c = AnimatorController.CreateAnimatorControllerAtPath("Assets/Anim/Rider.controller");
+        c.AddParameter("Speed", AnimatorControllerParameterType.Float);
+        c.AddParameter("Crash", AnimatorControllerParameterType.Trigger);
+        var sm = c.layers[0].stateMachine;
+        var ride  = sm.AddState("Ride");
+        var crash = sm.AddState("Crash");
+        var t = sm.AddAnyStateTransition(crash);
+        t.AddCondition(AnimatorConditionMode.If, 0, "Crash");
+        t.hasExitTime = false; t.duration = 0.05f; t.canTransitionToSelf = false;
+        // ride.motion = AssetDatabase.LoadAssetAtPath<AnimationClip>("Assets/Anim/Ride.fbx");
     }
 }
+#endif
 ```
+Useful for agents: the controller becomes reviewable code instead of a hand-wired graph.
 
-## Verify
+## Check it
 
-- **No Editor needed:** grep the `.controller` for `m_AnimatorParameters` and the state
-  names, and compare them with every string or `StringToHash` argument in the scripts. A typo
-  does nothing at runtime, so this catches the most common bug for free.
-- **Unity CLI with a ready Editor:** `unity command animation.animator get_controller` reads a
-  controller's full structure (find its flags with `--help`). In Play mode, read live state:
-  `unity command script eval --code 'var a = GameObject.Find("Player").GetComponent<Animator>(); return a.GetCurrentAnimatorStateInfo(0).IsName("Locomotion") + " speed=" + a.GetFloat("Speed");'`
-- **No CLI:** a PlayMode test can instantiate the character prefab, set a parameter, wait a
-  few frames and assert `GetCurrentAnimatorStateInfo(0).IsName(...)`; see
-  `unity-csharp-scripting` for the test setup.
-- **Visual quality.** Capture the transition at ordinary speed and frame by frame.
-  Record which transition fired. For sliding, measure a planted foot's world displacement
-  between contact and lift. Separate state entry from any remaining visual check.
+- Animator window in Play Mode shows the live state, parameters and transition progress.
+- Play Mode test: set Speed 1, wait, assert the current state is Run; trigger Crash, wait with `PlayAndWait`, assert it ends.
+- Clips imported from Blender: check loops and foot sliding before import (`character-rigging-retargeting` → `anim_check.py`), then *Loop Time* and *Loop Pose* in the clip import settings.
 
 ## Gotchas
 
-- **A trigger fires late or "sticks".** A trigger stays set until a transition consumes it.
-  If none can consume it now, it fires later at a surprising moment. `ResetTrigger` when the
-  moment passes, or use a `Bool` for sustained states.
-- **Misspelled parameter names do nothing.** No exception is thrown. Cache hashes and compare
-  against the controller YAML (Verify).
-- **Transition feels laggy.** `Has Exit Time` waits for the clip to reach its exit time.
-  Turn it off for condition-driven transitions (jump, hit).
-- **Character slides or will not move.** `Apply Root Motion` is on while code also moves the
-  Transform, or the other way round. Choose root motion or scripted movement per character.
-- **Upper-body layer overrides the whole body.** Assign an Avatar Mask, pick Override or
-  Additive, and set the layer weight.
-- **`CrossFade` takes far longer than expected.** Its duration is normalized to the state's
-  length. `CrossFadeInFixedTime` takes seconds.
-- **IK does nothing.** IK only applies inside `OnAnimatorIK`, needs IK Pass on the layer, and
-  needs a Humanoid Avatar.
-- **A re-enabled character restarts its animation.** Deactivating the GameObject resets
-  its Animator; on re-enable it starts again in the default state with default parameters.
-  Set `animator.keepAnimatorStateOnDisable = true` when that is not wanted, or reset the
-  parameters yourself when you take the object from the pool.
+- Animator on a disabled object doesn't update; re-enabling it resets to the default state unless *Keep Animator State On Disable* is ticked.
+- *Culling Mode: Cull Completely* stops animation off screen, which also stops animation events and root motion off screen.
+- Writing the same transform from code in `Update` loses to the Animator; write in `LateUpdate`.
+- Humanoid retargeting needs the avatar mapping all green (`character-rigging-retargeting`).
 
-## References
-
-- Read `references/blend-trees-and-ik.md` when setting up 1D or 2D blend trees, layers with
-  Avatar Masks, humanoid IK (`OnAnimatorIK`, look-at, foot IK), or additive reference poses.
-
-## Related skills
-
-- `unity-csharp-scripting`: the MonoBehaviour and coroutine timing used above, and tests.
-- `unity-physics`: moving the body that the animation shows.
-- `game-ai`: deciding when to play which state.
-
-## Version notes
-
-Last verified: 2026-11-11, against Unity 6000.3.28f1. On 2026-12-16 the same APIs and values
-were checked again in the 6000.7.0f1 C# reference source and are unchanged. No Unity Editor
-was run.
-
-- `AnimatorControllerParameterType` values (Float 1, Int 3, Bool 4, Trigger 9) and the editor
-  API in pattern 3 (`CreateAnimatorControllerAtPath`, `AddParameter`, `AddState`,
-  `AddTransition`, `AddCondition`, `hasExitTime`, `exitTime`, `duration`), the model `.meta`
-  `animationType` values (Human is 3) and `Animator.keepAnimatorStateOnDisable` were checked in the
-  Unity C# reference source at tags 6000.3.28f1 and 6000.7.0f1 (`Modules/Animation/ScriptBindings/`,
-  `Editor/Mono/Animation/`, `Editor/Mono/StateMachine.bindings.cs`).
-- `animation.animator get_controller` is a `com.unity.pipeline` command, checked against
-  1.0.1: https://docs.unity3d.com/Packages/com.unity.pipeline@1.0/manual/index.html
-- Manual: https://docs.unity.com/en-us/engine/6000.3/manual and Scripting API `Animator`.
+Related: `unity-csharp-scripting`, `character-rigging-retargeting`, `blender-export-check` (FBX settings), `game-feel`.

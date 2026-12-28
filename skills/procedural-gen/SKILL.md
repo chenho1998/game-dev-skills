@@ -1,212 +1,73 @@
 ---
 name: procedural-gen
-description: >
-  Engine-neutral procedural generation in Python with Godot and Unity mappings: seeded RNG,
-  dungeon layouts, wave function collapse, noise terrain and loot tables. Use for a dungeon
-  generator, WFC or Perlin terrain, or seeds that give different maps. Not for roguelike run
-  structure (`roguelike`), deckbuilders (`card-game`) or painting tiles (`godot-tilemap`,
-  `unity-tilemap-2d`).
+description: Procedural generation for games that stays fair and reproducible - seeded random numbers (never Math.random for anything that must replay), weighted tables and shuffle bags, rooms-and-corridors, BSP and cave generators, noise for terrain, and a seed sweep test that proves every seed is playable. TypeScript files included and tested. Use for daily runs, roguelike levels, loot, endless runners, city blocks, or any content made by code.
 ---
 
 # Procedural generation
 
-Generate levels, terrain and drops from rules and a seed. The property that matters most is
-**determinism**: one seed reproduces one world, so bugs replay and players can share seeds.
-This skill owns the algorithms and their validation; genre skills such as `roguelike` and
-`survival-crafting` decide what to generate and when.
+The rule that matters most: **generated content must be reproducible from a seed, and every seed must be playable.** Reproducible means a player can share a seed, you can reproduce a bug, and a daily challenge is the same for everyone. Playable means you prove it with a sweep over many seeds, not by looking at three.
 
-## When to use
+## Files here (TypeScript, no dependencies)
 
-- Map, dungeon, cave, terrain or item-drop generators, in any engine.
-- Results that must reproduce from a seed (debugging, daily challenges, shareable worlds).
-- Validating generated content: reachable rooms, a safe spawn, a path to the exit, no key behind
-  its own lock.
+- `rng.ts`: `makeRng(seed)` (mulberry32) with `int`, `float`, `chance`, `pick`, `shuffle`, `fork(label)` and `state()`; `hashString(text)` to turn a date or code into a seed; `makeTable(weights)`; `makeBag(items)`.
+- `dungeon.ts`: `roomsAndCorridors`, `bsp`, `caves` (with reject-and-retry), `floodRegions`, `floorRatio`, `toText`.
+- `sweep.test.ts`: the seed sweep. `node sweep.test.ts` (Node 22.18+ runs TypeScript directly; older: `npx tsx`).
 
-**Not this skill:** run structure, permadeath and meta-progression (`roguelike`), deck and card
-pools (`card-game`), drawing tiles (`godot-tilemap`, `unity-tilemap-2d`), pathfinding over the
-result (`game-ai`), hand-paced levels (`level-design`).
+Tested 28 Dec 2026: the sweep pinned the first outputs for seed 12345, the 70/25/5 table came within 1% over 100,000 rolls, and all three generators were deterministic and fully connected over 500 seeds each. The first run **failed**: cave seed 6 produced a cave covering only 20% of the map. The fix (reject and regenerate from a derived seed) is in `caves`, and the sweep shows 104 of 500 seeds need it. That's the point of the sweep: the bad seed would have shipped.
 
-## Core workflow
+## Seeds
 
-1. **Own the randomness.** Create one seeded RNG and pass it to every function that makes a
-   choice. Global random calls make results depend on call order and on other systems.
-2. **Pick the technique for the content.** Continuous terrain: noise. Rooms and corridors: BSP
-   or placement plus a spanning tree. Caves: random walk or cellular automata. Tile adjacency
-   rules: WFC. Rarities: weighted tables.
-3. **Generate into plain data** (a grid of ints, a list of rooms), separate from rendering, so it
-   can be tested without the engine.
-4. **Validate every result**: flood-fill connectivity from the spawn, spawn safety, a path to the
-   exit, key order. Reject and regenerate with a derived seed, or repair.
-5. **Tune with the seed fixed** so each parameter change is visible, then sweep many seeds to
-   check the distribution and the failure rate.
-6. **Run the seed sweep** (Pattern 4) and report its numbers.
-
-## Patterns
-
-### 1. Seeded RNG
-
-```python
-import random
-rng = random.Random(seed)        # a dedicated instance, never the module-level random.*
-room_count = rng.randint(5, 12)
-sub = random.Random(rng.getrandbits(64))   # derive a child stream per system or per chunk
+```ts
+import { makeRng, hashString } from "./rng.ts";
+const daily = makeRng(hashString(new Date().toISOString().slice(0, 10)));   // same level for everyone today
+const layout = daily.fork("layout"), loot = daily.fork("loot");
 ```
+- One stream per system (`fork`). If loot and layout share a stream, adding one more chest changes every room after it.
+- Store the seed (and `state()` for mid-run saves), not the generated content, unless the content was edited by the player.
+- Don't consume random numbers inside rendering or frame-rate-dependent code; the count differs per machine.
+- Pin a few outputs in a test. Changing the generator later then fails loudly instead of quietly changing every shared seed.
+- Unity: `new System.Random(seed)` is fine on one machine but its sequence isn't guaranteed across .NET versions; for shared seeds, port `makeRng` (it's 10 lines). `UnityEngine.Random.InitState` is global state, shared with every other system.
 
-Engine equivalents: Godot 4.7 `var rng := RandomNumberGenerator.new(); rng.seed = s` (save
-`rng.state` to resume mid-sequence); Unity `new Unity.Mathematics.Random(seed)` (a non-zero
-`uint`) or `new System.Random(seed)`. Avoid `UnityEngine.Random.InitState` for generation: it
-seeds the one global generator every other script also draws from. Derive child seeds per
-system (layout, loot, decoration) so adding a decoration roll does not reshuffle the layout.
+## Picking things
 
-### 2. A PRNG whose sequence you own
+- **Weighted table** for drops and spawns: `makeTable({ coin: 70, gem: 25, star: 5 })`. Keep weights in data, not in `if` chains.
+- **Bag** when streaks would feel unfair (tetromino pieces, which customer comes next, which hazard): every item appears once per bag.
+- **Pity / bad-luck protection** for rare rewards: raise the rare weight after each miss, reset on a hit.
+- Weighted picks with conditions (no two hard sections in a row): filter the candidates first, then roll on what's left.
 
-```python
-class SplitMix64:
-    """Tiny PRNG whose sequence you own: same seed, same numbers, on every version."""
-    MASK = (1 << 64) - 1
+## Level generators: which one
 
-    def __init__(self, seed: int):
-        self.state = seed & self.MASK
+| Generator | Looks like | Use for |
+|---|---|---|
+| Rooms and corridors | rooms of different sizes joined by L-shaped halls | classic dungeons, office floors |
+| BSP | rooms spread evenly across the map | when every part of the map should be used |
+| Cellular caves | organic blobs | caves, forests, islands (a 2D noise threshold is similar) |
+| Random walk ("drunkard") | twisty paths | mines, river beds; cheap and always connected |
+| Wave Function Collapse | follows tile adjacency rules learned from a sample | towns, roads, pipes with strict tile rules |
+| Hand-made chunks + rules | designed pieces stitched together | endless runners, street sections (Tapau Run), platformers: most control, best quality |
 
-    def next_u64(self) -> int:
-        self.state = (self.state + 0x9E3779B97F4A7C15) & self.MASK
-        z = self.state
-        z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & self.MASK
-        z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & self.MASK
-        return z ^ (z >> 31)
+For most of Chen's games the last row is the right answer: designers build 20–40 chunks, code picks the next chunk from a weighted table filtered by rules (difficulty, no repeats in the last 3, matching entry and exit lanes).
 
-    def below(self, n: int) -> int:            # 0 <= result < n, without modulo bias
-        limit = self.MASK - (self.MASK + 1) % n
-        while (x := self.next_u64()) > limit:
-            pass
-        return x % n
+## Noise for terrain
 
-# Pin the first outputs in a test so a refactor cannot change every shared seed.
-rng = SplitMix64(0)
-assert [rng.next_u64() for _ in range(3)] == [
-    0xE220A8397B1DCDAF, 0x6E789E6AA1B965F4, 0x06C45D188009454F]
-```
+Value or Perlin/simplex noise gives smooth random height. Layer several octaves: `h = Σ noise(p × 2^i) × 0.5^i` for i = 0..4 (fractal Brownian motion). Raise to a power to flatten valleys; subtract a radial falloff for islands. Libraries: `simplex-noise` (npm, MIT) on the web, `Mathf.PerlinNoise` in Unity (2D only, same everywhere). Seed noise by offsetting the input (`noise(x + seedOffset, y)`) or with the library's seeded constructor.
 
-Use it when seeds must survive engine, runtime or library updates (daily challenges, seed-only
-saves, cross-platform shared seeds). Port the same arithmetic to C# with `ulong` or to GDScript
-with care: GDScript `int` is a signed 64-bit value, so mask shifts and compare as unsigned.
+## The seed sweep: what to check
 
-### 3. Weighted drop table
+Run every generator over hundreds of seeds in a test (it takes seconds) and assert:
+1. **Determinism**: generating twice gives identical output.
+2. **Connectivity**: one floor region (flood fill), or a path from start to exit (BFS/A*).
+3. **Bounds**: floor ratio, room count, path length, enemy count within a range; no open edges.
+4. **Fairness**: the start isn't next to a hazard; the key is reachable before the locked door; difficulty rises as designed.
+5. **Distribution**: tables hit their weights over many rolls.
 
-```python
-def weighted_pick(rng, table):           # table: list of (item, weight); weights are relative
-    total = sum(w for _, w in table)
-    roll = rng.uniform(0, total)
-    upto = 0.0
-    for item, w in table:
-        upto += w
-        if roll < upto:
-            return item
-    return next(i for i, w in reversed(table) if w > 0)  # roll == total (float edge)
-```
-
-Built-ins do the same: Python `rng.choices(items, weights)`, Godot
-`rng.rand_weighted(PackedFloat32Array(weights))` (returns an index). Pure rolls produce streaks;
-for a guaranteed rate use a bag or pity timer (`references/dungeon-generation.md`).
-
-### 4. Seed sweep (determinism, connectivity, distribution)
-
-```python
-import hashlib, json, random, statistics
-
-def sweep(generate, seeds=range(200), spawn=None):
-    """generate(rng) -> grid (0 wall, 1 floor, solid border). Prints and returns a report."""
-    bad, ratios, digests = [], [], set()
-    for seed in seeds:
-        grid = generate(random.Random(seed))
-        if grid != generate(random.Random(seed)):
-            bad.append((seed, "not deterministic"))
-            continue
-        floor = [(x, y) for y, row in enumerate(grid) for x, v in enumerate(row) if v]
-        if not floor:
-            bad.append((seed, "no floor"))
-            continue
-        start = spawn(grid) if spawn else floor[0]
-        if len(reachable_floor(grid, start)) != len(floor):   # from dungeon-generation.md
-            bad.append((seed, "unreachable floor"))
-        ratios.append(len(floor) / (len(grid) * len(grid[0])))
-        digests.add(hashlib.sha1(json.dumps(grid).encode()).hexdigest())
-    report = {"seeds": len(seeds), "failure_count": len(bad), "failures": bad[:10],
-              "distinct_maps": len(digests),
-              "floor_ratio": (min(ratios), statistics.median(ratios), max(ratios)) if ratios else None}
-    print(report)
-    return report
-
-# report = sweep(lambda rng: drunkard(40, 30, rng)); raise SystemExit(report["failure_count"] > 0)
-```
-
-Run it twice in separate processes and compare the digests too: that catches hash-randomized
-set order and other per-process state that a same-process rerun cannot see. Add the checks your
-game needs (spawn not in a hazard, exit reachable, key before its door) as more `bad.append`
-lines.
-
-## Check it
-
-1. Run the seed sweep over at least 200 seeds: zero failures, and `distinct_maps` close to the
-   seed count (a low number means the seed is not reaching the generator).
-2. Run it again in a new process (`PYTHONHASHSEED` differs per run by default) and confirm the
-   same digests for the same seeds.
-3. If seeds are shared or saved, pin the first outputs of the PRNG in a test (Pattern 2).
-4. For engine-side generators, port the sweep to a headless test (Godot: follow
-   `godot-gdscript-headless-testing`) and print the same report.
-5. Play a few named seeds, including one unseen during tuning. Compare routes, choices
-   and difficulty. Save any broken or repetitive map’s seed so it can be replayed.
+Print the worst seed for each check, look at it (`toText` or a quick PNG), and keep failing seeds as regression tests.
 
 ## Gotchas
 
-- **Global RNG inside generation** makes worlds unreproducible the moment call order changes.
-- **Iterating a set or dict of strings** (Python `rng.choice(list(some_set))`) changes order per
-  process because of hash randomization. Sort first.
-- **Seeds that stop matching after an update.** Python guarantees only `random()` across
-  versions (not `randint` or `choice`), .NET says `System.Random` may change between major
-  versions, and Godot calls its PCG32 an implementation detail. Ship your own PRNG (Pattern 2)
-  or save the generated result instead of the seed.
-- **One stream for everything**: adding one decoration roll reshuffles every later room. Derive
-  per-system child seeds.
-- **Correlated noise fields**: elevation and moisture from the same seed and offset make biomes
-  line up in bands. Reseed or offset each field.
-- **Octave sums out of range**: divide by the summed amplitude, and know the library's range
-  (FastNoiseLite and `noise.snoise` are about -1..1, `Mathf.PerlinNoise` about 0..1).
-- **Flat noise at integer coordinates**: Perlin noise is 0 at every lattice point, so raw
-  `noise(x, y)` at whole tile coordinates is constant. Scale by a non-integer frequency;
-  FastNoiseLite applies its `frequency` (default 0.01) for you.
-- **No connectivity check**: isolated rooms and caves. Flood-fill from the spawn and reject or
-  reconnect, and re-check after smoothing passes, which can split regions.
-- **Unbounded placement loops** ("keep trying until N rooms fit") can spin forever on a small
-  grid. Cap attempts and accept fewer rooms.
-- **WFC contradictions on every run** usually mean asymmetric adjacency rules: if B may sit east
-  of A, A must be allowed west of B.
+- `Math.random()` anywhere in generation makes every bug unreproducible.
+- Floating-point order changes results across platforms only in heavy math; integer grids and the RNG above are identical everywhere.
+- "Random" doesn't mean "interesting": add rules (a landmark per area, a rest after a hard part) and check them in the sweep.
+- Generation inside a frame causes hitches: generate the next chunk ahead of time, or across frames.
 
-## References
-
-- `references/dungeon-generation.md`: read when implementing rooms and corridors, BSP,
-  drunkard's walk or cellular caves, wave function collapse, the `reachable_floor` flood fill,
-  or bag and pity distributions. Its Python is tested by the repo.
-- `references/noise.md`: read when building terrain or biomes: frequency, octaves,
-  redistribution, ridges and terraces, two-field biome lookup, island shaping, scatter
-  placement, and seamless wraparound.
-
-## Related skills
-
-- `roguelike`, `survival-crafting`: genres that decide what to generate and when.
-- `level-design`: authored pacing that generation complements, and the key-order check.
-- `godot-tilemap`, `unity-tilemap-2d`: painting the grid; `game-ai`: pathfinding over it.
-- `save-systems`: storing the seed and generator version, or the generated result.
-
-## Version notes
-
-Last verified: 2026-11-11.
-
-- Python `random`: only `random()` is guaranteed to repeat across versions for a given seed
-  (https://docs.python.org/3/library/random.html#notes-on-reproducibility).
-- .NET `System.Random`: the algorithm may change between major versions
-  (https://learn.microsoft.com/en-us/dotnet/api/system.random).
-- Godot 4.7 `RandomNumberGenerator`: PCG32 today, documented as an implementation detail;
-  `rand_weighted` exists; `FastNoiseLite.frequency` defaults to 0.01
-  (https://github.com/godotengine/godot/blob/4.7-stable/doc/classes/RandomNumberGenerator.xml).
-- The seed sweep and SplitMix64 outputs were run on Python 3.12.
+Related: `blender-procedural-kits` (scatter and modular pieces in Blender), `game-ai` (A* for path checks), `game-verification-harness`, `card-game` (seeded shuffles).

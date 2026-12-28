@@ -1,0 +1,17 @@
+{
+  "url": "http://localhost:5173/?seed=42&test=1",
+  "viewport": [1280, 720],
+  "steps": [
+    { "waitFor": "window.game?.state === 'title'", "timeoutMs": 15000 },
+    { "shot": "01-title" },
+    { "press": "Enter" },
+    { "waitFor": "window.game.state === 'playing'" },
+    { "repeat": 3, "steps": [ { "press": "ArrowUp", "holdMs": 600 }, { "press": "ArrowLeft", "holdMs": 150 } ] },
+    { "drag": [[0.2, 0.75], [0.5, 0.7], [0.8, 0.75]], "ms": 400 },
+    { "frames": 3000 },
+    { "expect": "window.game.player.speed > 0", "label": "rider moves" },
+    { "expect": "window.game.time > 1", "label": "clock runs" },
+    { "expect": "!document.querySelector('.error-overlay')", "label": "no error overlay" },
+    { "shot": "02-playing" }
+  ]
+}

@@ -1,132 +1,66 @@
 ---
 name: game-ai
-description: >
-  Designs engine-neutral enemy and NPC AI: picks FSM, behavior tree, utility or GOAP, and builds
-  perception, steering and A* pathfinding. Use for patrol and chase, "find a path to the player",
-  agents stuck on corners or AI that sees through walls. Not for BT or utility code
-  (`ai-behavior-trees-utility-ai`), Unreal AI (`unreal-behavior-trees`) or Unity NavMesh
-  (`unity-navmesh`).
+description: Game AI architecture - choosing between a state machine, behaviour tree, utility AI or GOAP for a character, senses (sight cone, line of sight, hearing events), steering (seek, arrive, flee, separation with a force budget), and pathfinding (A* on grids or graphs vs an engine navmesh). Tested TypeScript A*, FSM, senses and steering included. Use when designing enemies, NPCs, traffic, customers or bots.
 ---
 
-# Game AI architecture
+# Game AI
 
-Split every agent into layers that pass one small value to the next: **perceive** (facts on a
-Blackboard) → **decide** (an intent such as "go to X", "attack Y") → **path** (waypoints) →
-**steer** (a velocity) → **animate**. Most "dumb AI" bugs are a layer doing another layer's job:
-a state that raycasts, a pathfinder called every frame, steering that ignores the path.
-
-## When to use
-
-- Choose a decision model, or fix one that has grown into flag soup.
-- Build or debug an FSM, perception, steering, A* on a grid or graph, or a flow field.
-- Diagnose agents that get stuck, oscillate, react unfairly fast or see through walls.
-
-**Not this skill:** BT and utility runtimes go to `ai-behavior-trees-utility-ai`; Unreal
-`BehaviorTree`, EQS and StateTree go to `unreal-behavior-trees`; Unity `NavMeshSurface` and
-`NavMeshAgent` go to `unity-navmesh`. Movement and collision feel go to `physics-tuning`.
+Good game AI is readable and fair, not smart. The player should be able to tell what an enemy is doing and why, and beat it by learning it.
 
 ## Pick the decision model
 
-| Situation | Default |
-|---|---|
-| 2-6 states, transitions obvious (door, turret, simple guard) | FSM |
-| Several states share exits (stunned, dead, alerted from anywhere) | Hierarchical FSM: a parent state owns the shared exits |
-| Many prioritized, interruptible behaviors, reused across enemy types | Behavior tree, built with `ai-behavior-trees-utility-ai` |
-| Graded trade-offs (which target, heal or attack, needs) | Utility scoring, same skill; usually inside a BT branch |
-| Multi-step plans with preconditions the designers want to emerge | GOAP; only if a BT cannot express it, because plans are hard to debug |
+| Model | Best when | Gets hard when |
+|---|---|---|
+| **State machine (FSM)** | 3–8 clear modes (patrol, chase, search, flee); most enemies, traffic, a boss phase | many states all need the same exit (hit, stun) → use outside requests (see `agents.ts`) or a hierarchy |
+| **Behaviour tree** | ordered plans with fallbacks ("open door, else find key, else wait") and many designers editing | it's used to pick between many equal options → utility |
+| **Utility AI** | choosing the best of many options by score (which customer to serve, which job a villager does) | scores need tuning; give designers a debug view |
+| **GOAP / planners** | NPCs combine actions in new orders to reach goals | rarely worth it in small games; hard to debug |
 
-Common shipping mix: an FSM for the top mode (Idle, Combat, Dead) with a BT inside Combat.
-Start with the FSM; promote a state to a BT when its transitions stop fitting on one screen.
+Most games combine them: a utility or FSM layer picks *what* to do, a behaviour tree or plain code does *how*. See `ai-behavior-trees-utility-ai` for trees and utility.
 
-## Workflow
+## Files here (TypeScript, tested)
 
-1. **Read the project first.** Engine, existing AI code, navigation (navmesh, `AStarGrid2D`,
-   a tile grid), and how enemies find the player today. Extend what exists.
-2. **Write perception once.** One sensor per agent writes `target`, `last_known_pos`,
-   `can_see`, `heard_at` to a Blackboard on a timer (5-10 Hz). Decisions read those facts; they
-   never raycast.
-3. **Pick the model** from the table and keep transitions inside states (or a table), not in
-   scattered `if state == ...` checks.
-4. **Path on the coarsest graph that works** (waypoints or a nav grid beats a dense pixel grid),
-   cache the path, and follow the next waypoint with steering.
-5. **Add stuck and fairness guards** (see Gotchas) before tuning numbers.
-6. **Verify with runnable checks**, not just by watching:
-   - A* admissibility: on 50 random grids, the path cost from A* equals Dijkstra's (`h = 0`)
-     cost. Any mismatch means the heuristic or step costs are wrong.
-   - State flicker: log transitions with timestamps during a scripted run; more than about 2
-     transitions per second for one agent means missing hysteresis.
-   - Stuck: run agents through the level headless and fail if any makes less than 0.5 units of
-     progress toward its waypoint in 2 s.
-   Then watch it with the path, current state and sight cone drawn on screen.
+- `astar.ts`: generic `astar(graph, start, goal)` with a binary heap, `maxExpand` to give up, and `gridGraph(w, h, walkable, { diagonal, cost })` with no corner cutting.
+- `agents.ts`: `Fsm` (enter/update/exit, outside `request()`, transition log), `canSee` (range, cone, line of sight), `Hearing` (gameplay posts noises; agents ask what they heard), steering `seek`/`arrive`/`flee`/`separate` and `combine` (priority under a budget).
+- `ai.test.ts`: `node ai.test.ts`.
 
-## Gotchas
+Tested 28 Dec 2026: A*'s path cost equalled Dijkstra's on 338 random weighted grids (4- and 8-way) while expanding 68% as many nodes; the FSM ran patrol → chase → search → patrol and an outside stun; sight was refused outside the cone and behind a wall; `arrive` settled on the target with no overshoot. Two bugs were found by the tests and fixed: stale heap entries were being expanded twice (now skipped with a closed set), and steering oscillated until the velocity change was divided by a response time.
 
-**FSM**
-- **The initial state's `enter()` never runs** when the agent assigns `current = Patrol.new()`
-  without calling it. Route the first state through the same `change_state()` as every other.
-- **Changing state from inside `enter()`/`exit()`** re-enters the machine and runs exits twice.
-  Queue the next state and apply it after `update()` returns.
-- **Threshold flicker.** Chase at 10 m and give up at 10 m, and the agent toggles every frame
-  at the boundary. Use separate enter and exit thresholds (chase at 10, give up at 14) and a
-  minimum time in state of about 0.3-0.5 s.
+## State machine rules
 
-**Perception**
-- **Check cheap to expensive:** squared distance, then the view cone (`dot(forward, dir) >
-  cos(half_angle)`), then one raycast. Only survivors pay for the ray; stagger rays across frames.
-- **One ray to the target's origin** fails behind low cover (origin at the feet) or passes through
-  a gap at the waist. Cast to two or three points (head, chest) and accept any hit.
-- **Omniscient AI feels like cheating.** Chase the last-known position, then search, instead of
-  reading the player's live position after sight is lost. Delay the first reaction by roughly
-  0.2-0.5 s, or fill an awareness meter faster at close range, so players can react.
+- One state active; each state decides its own exit in `update`, outside events (`hit`, `stunned`, `level ended`) come in with `request()` and win.
+- Transitions happen once per tick, at one place, so `exit` and `enter` always pair up.
+- Keep the transition log in debug builds and show the current state above the agent's head. Most "AI bugs" are visible instantly that way.
+- Add a minimum time in a state (or cool-downs) so agents don't flicker between chase and search on the edge of sight.
 
-**Steering**
-- **Weighted sums cancel.** Seek plus avoid pointing opposite ways sums to zero and the agent
-  freezes at the wall. Use priority truncation: apply avoidance first and spend the remaining
-  force budget on lower behaviors.
-- **Waypoint radius smaller than one tick of travel** (`speed * dt`) makes agents overshoot and
-  orbit the point. Advance when within `max(radius, speed * dt)`.
-- **Separation over every pair** is O(n²); bucket agents in a spatial hash with cells about the
-  neighbor radius.
-- **Steering and an engine nav agent both moving the body** jitter. Let the agent compute the
-  path and feed its desired velocity into your steering (Godot: `NavigationAgent2D/3D`
-  `velocity` and `velocity_computed` when avoidance is on; Unity: see `unity-navmesh`).
+## Senses
 
-**Pathfinding**
-- **Inadmissible heuristic** returns fast but longer paths: octile assumes diagonal steps cost
-  √2; if diagonals cost 1 use Chebyshev; terrain weights below 1 break every grid heuristic.
-- **Diagonal corner cutting** through wall corners: only allow a diagonal when both orthogonal
-  neighbors are open. Godot `AStarGrid2D` defaults to `DIAGONAL_MODE_ALWAYS`, which cuts
-  corners; set `DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES` (or `NEVER` for 4-way with Manhattan).
-- **Godot `AStarGrid2D.update()` clears every solid point and weight.** Call it after setting
-  `region`/`cell_size`/`offset`, then mark walls. `jumping_enabled` ignores weight scales.
-- **Unreachable goal floods the whole map.** Label connected regions with a flood fill once and
-  reject cross-region requests, or cap node expansions per search.
-- **Repathing every frame.** Repath when the target moves more than a cell (or 1-2 m), or every
-  0.25-0.5 s, staggered, with a per-frame budget of searches. Many agents to one goal: one flow
-  field (Dijkstra from the goal) instead of A* per agent.
-- **Stuck forever.** If progress toward the next waypoint stalls for about 2 s, repath; after two
-  failed repaths, change state (give up, teleport off-screen, or pick a new goal).
+- **Sight** = range + cone + line of sight (a raycast). Check it a few times a second, not every frame, and stagger agents.
+- **Hearing**: gameplay calls `hearing.post({ at, loudness, time, kind })` for horns, gunshots, footsteps; loudness is how far it carries. Agents ask `heardBy(position, now)`. Never make each agent poll every sound source.
+- **Memory**: store "last seen at" and "time last seen", and search there before giving up. A guard that forgets instantly feels stupid; one that never forgets feels unfair.
+- Give the player tells: a "?" when an enemy hears something, "!" when it sees you, a short delay before it acts.
 
-## References
+## Steering
 
-- `references/pathfinding.md`: read when writing A* or a grid adapter by hand, choosing a
-  heuristic, or deciding between hand-rolled A*, `AStarGrid2D` and an engine navmesh.
-- `references/fsm-perception-steering.md`: read when implementing a hierarchical FSM, a
-  sight/hearing sensor or priority-truncated steering.
+Each behaviour returns the change in velocity it wants. Divide by a response time (0.1–0.3 s) to get an acceleration, then `combine(maxAccel, avoid, separate, goal)` spends the budget in priority order, so avoiding a wall can't be outvoted by chasing the player. `arrive` slows inside `slowRadius` so agents stop instead of orbiting. For crowds add `separate` from neighbours (use a spatial grid to find them, not all-pairs).
 
-## Related skills
+## Pathfinding
 
-- `ai-behavior-trees-utility-ai`: BT and utility runtimes once the model is chosen.
-- `unity-navmesh`, `unreal-behavior-trees`: engine navigation and AI assets.
-- `physics-tuning`: agent radius, movement and collision response.
-- `procedural-gen`: the level graph the AI navigates.
+- **Grid A\*** for tile games, small maps and procedural levels (also the connectivity check in `procedural-gen`). Manhattan heuristic for 4-way, octile for 8-way. Higher cell costs (mud, roads for pedestrians) bend paths without blocking.
+- **Navmesh** for 3D levels: Unity `unity-navmesh`; on the web, `recast-navigation-js` (WebAssembly build of Recast/Detour) or `three-pathfinding` for simple meshes.
+- **Waypoint graphs** for traffic and pedestrians on roads: A* over intersections, then follow lanes with steering.
+- Path in the background or spread over frames when many agents re-path; cache paths to common goals (flow fields when hundreds of agents share one goal).
+- Smooth grid paths by skipping waypoints that have line of sight to a later one ("string pulling").
+- `maxExpand` returns `null` for unreachable or too-far goals instead of freezing the frame; treat `null` as "can't get there" in the decision layer.
 
-## Version notes
+## Difficulty and fairness
 
-Last verified: 2026-11-11.
+- Tune with numbers the player can feel: reaction delay, aim error, view range, how long they remember. Not hidden health bonuses.
+- Limit how many enemies attack at once (an "attack token" pool): crowds feel fair when two attack and the rest circle.
+- Rubber-banding (AI speeds up when behind) is fine in racing if it's mild and never lets the AI cheat past physics.
 
-- Godot 4.7 `AStarGrid2D`: default `diagonal_mode` is `DIAGONAL_MODE_ALWAYS`, `update()` clears
-  point data, and `jumping_enabled` disables weight scaling
-  (https://docs.godotengine.org/en/4.7/classes/class_astargrid2d.html).
-- Godot 4.7 `NavigationAgent2D`: `avoidance_enabled`, `velocity`, `velocity_computed`
-  (https://docs.godotengine.org/en/4.7/classes/class_navigationagent2d.html).
+## Check it
+
+- Unit tests for decisions and paths (like `ai.test.ts`); a debug overlay in the game (state, path, sight cone, last seen point); a playtest where you only watch the AI for a minute and write down every move you couldn't explain.
+
+Related: `ai-behavior-trees-utility-ai`, `unity-navmesh`, `procedural-gen`, `game-feel` (tells and reactions), `three-mesh-bvh` (fast line-of-sight raycasts on the web).
