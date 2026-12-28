@@ -30,14 +30,7 @@ Two stages, usable separately: Hunyuan3D-DiT makes the shape, Hunyuan3D-Paint pa
 
 `turbo` = fewer steps (fastest), `fast` = guidance-distilled (about half time). Add `--low_vram_mode` and `--enable_flashvdm` in the Gradio app when memory is tight.
 
-```python
-from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline
-from hy3dgen.texgen import Hunyuan3DPaintPipeline
-shape = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained('tencent/Hunyuan3D-2')
-mesh = shape(image='concept.png')[0]                 # a trimesh object
-mesh = Hunyuan3DPaintPipeline.from_pretrained('tencent/Hunyuan3D-2')(mesh, image='concept.png')
-mesh.export('prop_raw.glb')
-```
+Usage: follow the "Code Usage" section of the Hunyuan3D-2 README. In short, the `hy3dgen` package has a shape pipeline (`hy3dgen.shapegen`) that turns an image into a trimesh mesh, and a paint pipeline (`hy3dgen.texgen`) that textures that mesh from the same image; export the result as `.glb`. No Hunyuan code is copied into this repo, because its licence limits where its materials may be shared.
 Other ways in: `gradio_app.py` (local web UI), `api_server.py` (POST an image, get a GLB back; keep it on localhost), a Blender add-on that talks to that server, ComfyUI wrappers, and Tencent's hosted site.
 
 No suitable GPU? Use a hosted generator (Tripo, Meshy, Hyper3D Rodin, Hunyuan's site) through Blender MCP or MCP for Unity's `asset_gen` group. These cost money per model; never start paid generations without the user saying so.

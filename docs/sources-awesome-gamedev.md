@@ -15,3 +15,7 @@ The upstream LICENSE and NOTICE are in third_party/awesome-gamedev-agent-skills/
 ## Update 22 Dec 2026
 
 Checked upstream at `2edd54a` (release 3.1.0, 21 Dec 2026). Of the copied skills only `game-loop` changed: it now resumes a run from its journal in a new chat (`scripts/game_loop.py status` reads `.game-loop/journal`) and ends a hand-over with a resume line. Copied again unchanged. The other change upstream was to `godot-multiplayer`, which was not copied. No new skills were added upstream.
+
+## Licence files (28 Dec 2026)
+
+Each copied folder now also holds the upstream LICENSE and NOTICE, as Apache-2.0 asks when the files are passed on, so a skill copied on its own keeps its licence.

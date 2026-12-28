@@ -1,46 +1,81 @@
-"""Find parts that float: compare each part's bounding box with the part it sits "on".
+"""Check that every part in parts.json touches the part it rests on, and that floor parts touch Z = 0.
 
-    python gap_check.py parts.json out/grey.blend      (or: blender -b file.blend --python gap_check.py -- parts.json)
-Prints one GAP line per floating part, then PARTS n GAPS n. Exit code 1 if any gap.
-Also flags OVERLAP when a part sinks more than 5 mm into its support (often a wrong number).
-Object names in Blender must match the keys in parts.json; 1 Blender unit = 1 metre.
-Bounding boxes are rectangles: for curved or tilted parts, 0 gaps means "probably touching".
+    python gap_check.py parts.json out/grey.blend
+    blender -b out/grey.blend --python gap_check.py -- parts.json
+
+For each part with an "on" support it measures the distance between the two parts' world-space
+boxes. Output lines:
+    GAP <part> -> <support> <mm>        the part floats (exit code 1)
+    SUNK <part> -> <support> <mm>       the part sinks more than 5 mm into its support (warning only)
+    FLOOR <part> <mm>                   a floor part (on: null) is above or below Z = 0 (exit code 1)
+    MISSING <name>                      a name in parts.json has no Blender object (exit code 1)
+    RESULT parts=<n> problems=<n>
+Object names must match parts.json keys; 1 Blender unit = 1 m. Boxes are axis-aligned, so for
+round or tilted parts "no gap" means "boxes touch": look at a close render too.
 """
-import json, sys
+import json
+import sys
+
 import bpy
 from mathutils import Vector
 
-args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
-parts = json.load(open(args[0]))
-if len(args) > 1:
-    bpy.ops.wm.open_mainfile(filepath=args[1])
+TOUCH_MM = 0.01   # closer than this counts as touching
+SINK_MM = 5.0     # deeper than this is probably a wrong number
 
 
-def bounds(o):
-    c = [o.matrix_world @ Vector(v) for v in o.bound_box]
-    return [min(p[i] for p in c) for i in range(3)], [max(p[i] for p in c) for i in range(3)]
+def world_box(obj):
+    """Axis-aligned min and max corners of obj in world space, in metres."""
+    corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+    lo = Vector((min(c.x for c in corners), min(c.y for c in corners), min(c.z for c in corners)))
+    hi = Vector((max(c.x for c in corners), max(c.y for c in corners), max(c.z for c in corners)))
+    return lo, hi
 
 
-bpy.context.view_layer.update()
-bad = 0
-for name, p in parts.items():
-    if not p.get("on"):
-        continue
-    if name not in bpy.data.objects or p["on"] not in bpy.data.objects:
-        print("MISSING", name, "or", p["on"]); bad += 1; continue
-    (a0, a1), (b0, b1) = bounds(bpy.data.objects[name]), bounds(bpy.data.objects[p["on"]])
-    gap = max(max(a0[i] - b1[i], b0[i] - a1[i]) for i in range(3)) * 1000  # mm; >0 = apart
-    if gap > 0.01:
-        bad += 1
-        print("GAP", name, "->", p["on"], round(gap, 2), "mm")
-    elif gap < -5:
-        print("OVERLAP", name, "->", p["on"], round(-gap, 1), "mm (check the numbers)")
-grounded = [n for n, p in parts.items() if not p.get("on")]
-for n in grounded:
-    if n in bpy.data.objects:
-        z = bounds(bpy.data.objects[n])[0][2] * 1000
-        if abs(z) > 0.01:
-            bad += 1
-            print("NOT ON GROUND", n, round(z, 2), "mm")
-print("PARTS", len(parts), "GAPS", bad)
-sys.exit(1 if bad else 0)
+def separation_mm(box_a, box_b):
+    """Largest per-axis distance between two boxes: > 0 apart, 0 touching, < 0 overlapping."""
+    (alo, ahi), (blo, bhi) = box_a, box_b
+    per_axis = [max(blo[i] - ahi[i], alo[i] - bhi[i]) for i in range(3)]
+    return max(per_axis) * 1000.0
+
+
+def main(argv):
+    rest = argv[argv.index("--") + 1:] if "--" in argv else argv[1:]
+    if not rest:
+        sys.exit(__doc__)
+    with open(rest[0]) as fh:
+        parts = json.load(fh)
+    if len(rest) > 1:
+        bpy.ops.wm.open_mainfile(filepath=rest[1])
+    bpy.context.view_layer.update()
+
+    objects = bpy.data.objects
+    problems = 0
+    for name in parts:
+        if name not in objects:
+            print("MISSING", name)
+            problems += 1
+    for name, spec in parts.items():
+        if name not in objects:
+            continue
+        support = spec.get("on")
+        box = world_box(objects[name])
+        if support is None:
+            floor_mm = box[0].z * 1000.0
+            if abs(floor_mm) > TOUCH_MM:
+                print("FLOOR", name, round(floor_mm, 2))
+                problems += 1
+            continue
+        if support not in objects:
+            continue  # already reported as MISSING
+        dist = separation_mm(box, world_box(objects[support]))
+        if dist > TOUCH_MM:
+            print("GAP", name, "->", support, round(dist, 2))
+            problems += 1
+        elif dist < -SINK_MM:
+            print("SUNK", name, "->", support, round(-dist, 1))
+    print(f"RESULT parts={len(parts)} problems={problems}")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

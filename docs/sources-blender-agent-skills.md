@@ -13,3 +13,5 @@ Checked: read the README, AGENTS.md, CHANGELOG and the game-optimization skill i
 Not checked: the tools were not run. Blender itself can't be downloaded in this environment, and running the repo's scripts here was stopped by a safety check. The repo's own test suite runs them against real Blender 5.2/5.3 builds; run `python skills/blender-core/scripts/run_in_blender.py --tool qa_check --require-pass -- --objects Cube` on your machine as a first check.
 
 Overlap with skills already here: `blender-for-games` (rules, Blender MCP), `blender-ai-modeling` (parts.json workflow, `build.py`, `gap_check.py`) and `character-rigging-retargeting` (auto-rigger choice, `rig_check.py`) stay; the README says which to use when. `blender-game-optimization`'s budget table (web prop 10k / character 30k triangles, mobile 3k / 15k) is a planning default, as it says.
+
+On 28 Dec 2026 each copied folder also got the upstream LICENSE file, so the licence stays with a skill copied on its own.

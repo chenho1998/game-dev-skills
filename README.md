@@ -105,3 +105,7 @@ Where these overlap with the skills above: use `game-audio` for small-game music
 - **Unity projects** (e.g. Tapau Run): use `blender-for-games` (FBX section), the asset-budget rules and `unity-mcp` (agent drives the editor); the web libraries don't apply.
 
 Sources and versions: [docs/sources.md](docs/sources.md) (3D), [docs/sources-2d-motion.md](docs/sources-2d-motion.md) (2D motion) [docs/sources-game-craft.md](docs/sources-game-craft.md) (audio, art style, ideas, launch), [docs/sources-rigging.md](docs/sources-rigging.md) (rigging), [docs/sources-pstack.md](docs/sources-pstack.md) (engineering rigor), [docs/sources-blender-ai.md](docs/sources-blender-ai.md) (AI modeling), [docs/sources-3d-studio.md](docs/sources-3d-studio.md) (3D studio list and article), [docs/sources-blender-agent-skills.md](docs/sources-blender-agent-skills.md) (copied Blender skills) and [docs/sources-awesome-gamedev.md](docs/sources-awesome-gamedev.md) (copied skills).
+
+## Licences and credits
+
+Every skill's origin and licence is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Skills copied from other repos keep their own `LICENSE` (and `NOTICE`) file inside the folder; keep those files when you copy a skill into a game repo. The rest is written for this repo, crediting the posts and docs it learned from.

@@ -61,6 +61,8 @@ Same bone names are not enough. A run cycle shared across characters breaks when
 Rule of thumb: rotations retarget well, positions don't. Keep position tracks only on the root and hips.
 
 **Godot 4** (advanced import, select Skeleton3D, Retarget section)
+
+*The Godot steps are summarised and adapted from the Godot Engine documentation page "Retargeting 3D Skeletons" by Juan Linietsky, Ariel Manzur and the Godot community, licensed [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Changes: shortened, reordered and combined with Unity and web notes.*
 1. Set `bone_map` to a new BoneMap with `SkeletonProfileHumanoid`. Auto-mapping runs; red/magenta buttons mark missing or wrong parent mapping.
 2. For a shared AnimationLibrary turn on Remove Tracks: Except Bone Transform, Unimportant Positions (keeps Root and Hips only), Unmapped Bones. Leave them off on a scene whose accessories animate.
 3. Rename Bones and Unique Node (one `skeleton_name`) so track paths match across characters.
