@@ -1,6 +1,33 @@
 # game-dev-skills
 
-Compressed, game-focused knowledge from 8 free tools, written as Claude Code / Codex skills. Only the parts that help build games were kept; install trivia, marketing and unrelated features were dropped.
+61 skills that help a coding agent (Claude Code, Codex and others) build, check and ship games: web 3D and 2D games, card and party games, Unity, Blender assets, sound, game feel, playtesting and launch. Every skill is written for this repo and is under the MIT licence.
+
+## Use in a game repo
+
+```
+git clone https://github.com/chenho1998/game-dev-skills
+mkdir -p your-game/.claude/skills
+cp -r game-dev-skills/skills/* your-game/.claude/skills/
+```
+
+- **Claude Code:** the copy above is enough; it loads a skill when the task needs it.
+- **Codex and other agents:** point `AGENTS.md` at the skills folder, or paste the starting skill's rules into it.
+- **Unity projects** (e.g. Tapau Run): use `unity-mcp` (agent drives the editor), the `unity-*` skills, `blender-for-games` (FBX section) and the asset-budget rules; the web libraries don't apply.
+
+## Where to start
+
+| Making | Start with |
+|---|---|
+| A 3D web game | [web-3d-game-stack](skills/web-3d-game-stack/SKILL.md) |
+| A card, dice or party game in the browser | [web-2d-game-motion](skills/web-2d-game-motion/SKILL.md), then [card-game](skills/card-game/SKILL.md) |
+| A Unity game | [unity-mcp](skills/unity-mcp/SKILL.md) and [unity-csharp-scripting](skills/unity-csharp-scripting/SKILL.md) |
+| 3D models and assets in Blender | [blender-headless](skills/blender-headless/SKILL.md) and [blender-for-games](skills/blender-for-games/SKILL.md) |
+| Picking an engine | [game-engine-choice](skills/game-engine-choice/SKILL.md) |
+| A new idea, or making a game more fun | [game-idea-research](skills/game-idea-research/SKILL.md), [prototype-fast](skills/prototype-fast/SKILL.md), [game-feel](skills/game-feel/SKILL.md), [game-playtesting](skills/game-playtesting/SKILL.md) |
+| Any non-trivial code change | [game-engineering-rigor](skills/game-engineering-rigor/SKILL.md) |
+| Shipping | [game-launch-playbook](skills/game-launch-playbook/SKILL.md), [itch-publish](skills/itch-publish/SKILL.md), [steam-publish](skills/steam-publish/SKILL.md) |
+
+## Web 3D games
 
 Start with **`skills/web-3d-game-stack/SKILL.md`**. It routes to the rest.
 
@@ -73,7 +100,6 @@ From a list of 20 open-source repos for building 3D games with Claude and the au
 | [game-engine-choice](skills/game-engine-choice/SKILL.md) | three.js, PlayCanvas, Babylon.js, Godot + Godot MCP, Bevy | which engine for which game, what an agent can drive in each, traps |
 | [agent-3d-studio](skills/agent-3d-studio/SKILL.md) | @m4lkxx "3D Motion Studio" article | lean CLAUDE.md, engine per job, one clock (seek contract, replays, timing.json), agent roster with file ownership, blind A/B reviewer, long-run walls, debrief, tool gotchas, tested `frame_checks.py` |
 
-Also updated: `web-3d-game-stack` (pin `three@0.187`: 0.188 is now latest and breaks `postprocessing`; new routing rows), `blender-for-games` (Blender 5.x scripting changes), `react-three-fiber`, `game-audio` and `remotion-trailers` (links to the new skills).
 
 ## Engineering rigor (from pstack)
 
@@ -98,13 +124,9 @@ How to change a game codebase carefully, adapted for games from Lauren Tan's (po
 
 Where these overlap with the skills above: use `game-audio` for small-game music rules and `audio-design` for buses, loudness and ducking; `game-playtesting` for the agent playtest loop and Unity, `web-game-playtest` for its ready-made browser script; `web-2d-game-motion` for card and dice animation, `game-feel` for engine-neutral juice. Bundled Python and Node scripts run locally with no network access; read one before running it.
 
-## Use in a game repo
+## Sources
 
-- **Claude Code:** copy `skills/*` into the game repo's `.claude/skills/`.
-- **Codex:** point `AGENTS.md` at these files or paste the master skill's rules into it.
-- **Unity projects** (e.g. Tapau Run): use `blender-for-games` (FBX section), the asset-budget rules and `unity-mcp` (agent drives the editor); the web libraries don't apply.
-
-Sources and versions: [docs/sources.md](docs/sources.md) (3D), [docs/sources-2d-motion.md](docs/sources-2d-motion.md) (2D motion) [docs/sources-game-craft.md](docs/sources-game-craft.md) (audio, art style, ideas, launch), [docs/sources-rigging.md](docs/sources-rigging.md) (rigging), [docs/sources-pstack.md](docs/sources-pstack.md) (engineering rigor), [docs/sources-blender-ai.md](docs/sources-blender-ai.md) (AI modeling), [docs/sources-3d-studio.md](docs/sources-3d-studio.md) (3D studio list and article), [docs/sources-blender-agent-skills.md](docs/sources-blender-agent-skills.md) (Blender headless tools) and [docs/sources-awesome-gamedev.md](docs/sources-awesome-gamedev.md) (Unity, systems and shipping skills).
+Sources and versions: [docs/sources.md](docs/sources.md) (3D), [docs/sources-2d-motion.md](docs/sources-2d-motion.md) (2D motion), [docs/sources-game-craft.md](docs/sources-game-craft.md) (audio, art style, ideas, launch), [docs/sources-rigging.md](docs/sources-rigging.md) (rigging), [docs/sources-pstack.md](docs/sources-pstack.md) (engineering rigor), [docs/sources-blender-ai.md](docs/sources-blender-ai.md) (AI modeling), [docs/sources-3d-studio.md](docs/sources-3d-studio.md) (3D studio list and article), [docs/sources-blender-agent-skills.md](docs/sources-blender-agent-skills.md) (Blender headless tools) and [docs/sources-awesome-gamedev.md](docs/sources-awesome-gamedev.md) (Unity, systems and shipping skills).
 
 ## Licences and credits
 
